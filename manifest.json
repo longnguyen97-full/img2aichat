@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Img2AIChat",
-  "version": "1.0.0",
-  "description": "Capture crisp screenshots, crop or slice regions, and send directly to Gemini, ChatGPT, Claude, AI Studio, Perplexity & Grok.",
+  "version": "1.0.1",
+  "description": "Capture crisp visible or full-page screenshots, crop or slice regions locally, and send them directly to AI chat web apps.",
   "permissions": [
     "activeTab",
     "tabs",

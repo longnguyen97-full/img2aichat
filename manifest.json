@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Img2AIChat",
   "version": "1.0.0",
-  "description": "Chụp màn hình sắc nét, cắt nhiều vùng và gửi nhanh sang Gemini, ChatGPT, Claude, AI Studio, Perplexity và Grok.",
+  "description": "Capture crisp screenshots, crop or slice regions, and send directly to Gemini, ChatGPT, Claude, AI Studio, Perplexity & Grok.",
   "permissions": [
     "activeTab",
     "tabs",
@@ -41,13 +41,13 @@
       "suggested_key": {
         "default": "Alt+Shift+S"
       },
-      "description": "Chụp vùng hiển thị"
+      "description": "Capture visible area"
     },
     "capture-fullpage": {
       "suggested_key": {
         "default": "Alt+Shift+F"
       },
-      "description": "Chụp cuộn toàn trang"
+      "description": "Capture full page (scrolling)"
     }
   },
   "content_scripts": [

@@ -1,95 +1,68 @@
-# Img2AIChat 📸✂️
+# Img2AIChat
 
-**Img2AIChat** là một tiện ích mở rộng (Chrome Extension - Manifest V3) giúp chụp ảnh màn hình, phân đoạn ảnh thành nhiều mảnh/vùng chọn chất lượng cao và gửi nhanh sang **Gemini**, **ChatGPT**, **Claude**, **Google AI Studio**, **Perplexity** hoặc **Grok** (hỗ trợ cả phiên bản Web và ứng dụng Desktop).
-
----
-
-## ✨ Tính năng chính
-
-- **Chụp màn hình sắc nét:** Chụp chính xác vùng hiển thị theo tỷ lệ điểm ảnh gốc (`devicePixelRatio`), giữ rõ nét chữ nhỏ, code và biểu đồ. Hỗ trợ cả **chụp cuộn toàn trang (Full-page capture)**.
-- **Phân đoạn ảnh linh hoạt:**
-  - **Multi-Crop (Chọn nhiều vùng):** Khoanh vùng tự do nhiều khu vực quan trọng trên cùng một ảnh chụp.
-  - **Auto-Slice (Chia mảnh tự động):** Chia ảnh dài thành 2, 3 hoặc 4 phần bằng nhau kèm vùng chồng lấp (overlap) tránh cắt ngang dòng chữ.
-- **Tương thích cả Web & Desktop App:**
-  - **1-Click Copy, Xử lý hàng loạt & Phím tắt chuyển mảnh:** Đưa trực tiếp mảnh ảnh (`image/png`) vào bộ nhớ tạm để dán ngay (`Ctrl+V` / `Cmd+V`) vào **ChatGPT Desktop**, **Claude**, **Gemini** hoặc bất kỳ công cụ AI nào. Hỗ trợ tick chọn nhiều mảnh để **Copy / Tải / Xóa hàng loạt**, cùng phím `C` (**Copy & Tiếp**), `[` / `]` và `1`–`9`.
-  - **Gửi nhanh sang Web kèm Prompt mẫu:** Tự động mở/focus tab **Gemini**, **ChatGPT**, **Claude**, **Google AI Studio**, **Perplexity** hoặc **Grok**, dán ảnh và điền sẵn Prompt mẫu.
-- **Bảo mật & Xử lý cục bộ (Local-first):** Toàn bộ quá trình chụp và cắt ảnh diễn ra 100% trên trình duyệt bằng HTML5 Canvas, không gửi dữ liệu qua máy chủ trung gian.
+**Img2AIChat** is a Chrome Extension (Manifest V3) that captures crisp visible or full-page screenshots, lets you crop or slice them locally, and sends them directly to **Gemini**, **ChatGPT**, **Claude**, **Google AI Studio**, **Perplexity**, or **Grok** (compatible with both Web and Desktop apps).
 
 ---
 
-## 🏗️ Kiến trúc dự án
+## Features
+
+- **Crisp Screenshots:** Captures at native `devicePixelRatio` resolution for sharp text, code, and charts. Supports both **Visible Area** (`Alt+Shift+S`) and **Full-Page Scrolling Capture** (`Alt+Shift+F`) with an interactive **Stop & Open Editor (`Esc`)** HUD for infinite-scroll pages.
+- **Flexible Cropping & Slicing:**
+  - **Multi-Crop:** Freely draw, move, and resize multiple crop regions on a single screenshot.
+  - **Auto-Slice & AI Smart Slice:** Split tall captures into `2x` / `3x` / `4x` or **AI Smart Slice** (~1800px per piece) with configurable **Overlap %** so text lines are never cut in half.
+  - **Fit Width View:** Automatically switches tall captures to `Fit Width` mode for comfortable vertical scrolling while cropping.
+- **Web & Desktop App Friendly:**
+  - **1-Click Copy, Batch Actions & Shortcuts:** Copy individual slices (`image/png`) to clipboard, or select multiple slices to **Copy (merged)**, **Download**, or **Delete** in bulk. Navigate slices quickly with `[`, `]`, `C` (*Copy & Next*), and `1`–`9`.
+  - **Quick Send to AI Web:** Opens or focuses your chosen AI chat tab (**Gemini**, **ChatGPT**, **Claude**, **AI Studio**, **Perplexity**, or **Grok**) and automatically attaches images and an optional prompt preset. *(Note: Make sure you are signed in to the AI chat site in Chrome for auto-attach to work.)*
+- **Local-First Privacy:** All screenshot stitching, cropping, and clipboard operations run 100% locally in your browser via HTML5 Canvas. See [PRIVACY.md](PRIVACY.md).
+
+---
+
+## Project Structure
 
 ```text
 img2aichat/
-├── manifest.json           # Cấu hình Chrome Extension Manifest V3
+├── manifest.json           # Chrome Extension Manifest V3 configuration
+├── PRIVACY.md              # Privacy Policy for Chrome Web Store
 ├── popup/
-│   ├── popup.html          # Giao diện chọn chế độ chụp
-│   ├── popup.css           # Styling cho popup
-│   └── popup.js            # Kích hoạt chụp vùng hiển thị / toàn trang
+│   ├── popup.html          # Capture mode selector popup
+│   ├── popup.css           # Popup styles
+│   └── popup.js            # Triggers visible / full-page capture
 ├── background/
-│   └── service-worker.js   # Xử lý phím tắt, chụp màn hình & cuộn toàn trang
+│   └── service-worker.js   # Shortcuts, scrolling capture, Main-World attach
 ├── editor/
-│   ├── editor.html         # Giao diện cắt/phân đoạn ảnh & prompt mẫu
-│   ├── editor.css          # Styling cho trình chỉnh sửa vùng chọn
-│   └── editor.js           # Logic vẽ Canvas, Multi-Crop, Auto-Slice & Clipboard API
+│   ├── editor.html         # Crop/slice workspace & prompt presets UI
+│   ├── editor.css          # Editor styles
+│   └── editor.js           # Canvas stitching, Multi-Crop, Auto-Slice, Clipboard
 ├── content/
-│   └── auto-paste.js       # Content script hỗ trợ dán ảnh & prompt vào Gemini / ChatGPT Web
+│   └── auto-paste.js       # Content script for AI chat composer detection
 └── assets/
-    └── icons/              # Icon của extension (16x16, 48x48, 128x128)
+    └── icons/              # Extension icons (16x16, 48x48, 128x128)
 ```
 
 ---
 
-## 🚀 Cài đặt (Chế độ Developer)
+## Installation (Developer Mode)
 
-1. Clone repository về máy:
-```bash
-git clone https://github.com/<your-username>/img2aichat.git
-cd img2aichat
-```
-
-2. Mở trình duyệt **Google Chrome** (hoặc Edge/Brave) và truy cập:
-```text
-chrome://extensions/
-```
-
-3. Bật công tắc **Developer mode** (Chế độ dành cho nhà phát triển) ở góc trên bên phải.
-4. Nhấn **Load unpacked** (Tải tiện ích đã giải nén) và chọn thư mục `img2aichat`.
+1. Clone this repository:
+   ```bash
+   git clone https://github.com/longnguyen97-full/img2aichat.git
+   cd img2aichat
+   ```
+2. Open `chrome://extensions/` in Google Chrome (or Edge/Brave).
+3. Enable **Developer mode** in the top-right corner.
+4. Click **Load unpacked** and select the `img2aichat` folder.
 
 ---
 
-## 📖 Hướng dẫn sử dụng
+## Tech Stack
 
-1. **Chụp màn hình:** Nhấn vào biểu tượng **Img2AIChat** trên thanh công cụ để chọn **Chụp vùng hiển thị** (`Alt + Shift + S`) hoặc **Chụp toàn trang (Cuộn)** (`Alt + Shift + F`).
-2. **Phân đoạn ảnh:**
-   - Kéo chuột để chọn từng vùng mong muốn (**Multi-Crop**), hoặc chọn **Chia 2x / 3x / 4x** kèm tỷ lệ **Overlap** trên thanh công cụ.
-   - Trong trình chỉnh sửa, dùng phím `C` (**Copy & Tiếp**), `[` / `]` để chuyển qua lại giữa các mảnh, hoặc phím `1`–`9` để chọn và copy nhanh từng mảnh.
-   - Có thể chọn hoặc tùy chỉnh **Prompt mẫu** trước khi gửi.
-3. **Gửi sang AI:**
-   - **Dùng cho bản Web:** Nhấn nút AI tương ứng (**Gemini**, **ChatGPT**, **Claude**, **AI Studio**, **Perplexity** hoặc **Grok**). Extension sẽ mở/focus tab tương ứng và tự động dán ảnh + prompt. **Lưu ý:** Bạn cần đăng nhập sẵn tài khoản trên trang AI Chat tương ứng thì extension mới tự động dán/đính kèm ảnh vào được (nếu chưa đăng nhập, mảnh #1 vẫn có sẵn trong Clipboard để bạn nhấn `Ctrl+V` sau khi đăng nhập).
-   - **Dùng cho bản Desktop App:** Nhấn **Copy** hoặc **Copy & Tiếp** (`C`), chuyển sang cửa sổ ứng dụng ChatGPT/Gemini trên máy tính và nhấn `Ctrl+V` (`Cmd+V` trên macOS).
+- **Chrome Extension API (Manifest V3):** `activeTab`, `tabs`, `storage`, `unlimitedStorage`, `scripting`
+- **HTML5 Canvas API:** High-DPI stitching, cropping, and `image/png` export
+- **Async Clipboard API:** `navigator.clipboard.write()` & `ClipboardItem`
 
 ---
 
-## 🛠️ Công nghệ sử dụng
+## License
 
-* **Chrome Extension API (Manifest V3):** `tabs`, `activeTab`, `storage`, `scripting`
-* **HTML5 Canvas API:** Ghép ảnh cuộn, cắt & xuất ảnh chất lượng cao (`toBlob` / `image/png`)
-* **Async Clipboard API:** `navigator.clipboard.write()` & `ClipboardItem`
-
----
-
-## 🗺️ Lộ trình phát triển (Roadmap)
-
-* [x] Chụp màn hình vùng hiển thị (`captureVisibleTab`)
-* [x] Phân đoạn ảnh bằng Canvas (Multi-Crop & Auto-Slice)
-* [x] Copy mảnh ảnh vào Clipboard & mở nhanh Gemini/ChatGPT Web
-* [x] Hỗ trợ chụp cuộn toàn trang (Full-page scrolling capture)
-* [x] Tích hợp phím tắt chuyển nhanh qua từng mảnh ảnh khi dán liên tiếp
-* [x] Tùy chọn kèm sẵn Prompt mẫu (ví dụ: *"Giải thích biểu đồ này"*, *"Chuyển bảng sang Markdown"*)
-
----
-
-## 📄 Giấy phép
-
-Phân phối dưới giấy phép **MIT License**. Xem tệp `LICENSE` để biết thêm chi tiết.
+Distributed under the **MIT License**. See `LICENSE` for more information.

@@ -146,13 +146,13 @@
       const imgCount = payload.images.length;
       const promptNote = payload.prompt ? ' + Prompt' : '';
       showPageToast(
-        `Img2AIChat: Đã gửi ${imgCount} ảnh${promptNote} (nếu trang chưa nhận ảnh, bấm Ctrl+V).`
+        `Img2AIChat: Attached ${imgCount} image(s)${promptNote} (press Ctrl+V if the site did not pick it up).`
       );
       return;
     }
 
     showPageToast(
-      'Img2AIChat: Không thể tự đính kèm ảnh lên trang này, hãy nhấn Ctrl+V để dán mảnh #1.',
+      'Img2AIChat: Could not auto-attach on this page. Press Ctrl+V to paste Slice #1.',
       true
     );
   }
@@ -171,7 +171,7 @@
       const composer = await waitForComposer(site);
       if (!composer) {
         showPageToast(
-          'Img2AIChat: Không tìm thấy ô nhập chat (hãy đăng nhập hoặc nhấn Ctrl+V để dán mảnh #1).',
+          'Img2AIChat: Chat input not found (sign in first, or press Ctrl+V to paste Slice #1).',
           true
         );
         return;

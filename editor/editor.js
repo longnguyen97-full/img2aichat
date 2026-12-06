@@ -74,7 +74,7 @@ function loadImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Không thể tải dữ liệu ảnh.'));
+    img.onerror = () => reject(new Error('Failed to load image data.'));
     img.src = src;
   });
 }
@@ -82,7 +82,7 @@ function loadImage(src) {
 function showEmptyState() {
   canvasWrapper.classList.add('hidden');
   emptyState.classList.remove('hidden');
-  imageInfoEl.textContent = 'Chưa có ảnh';
+  imageInfoEl.textContent = 'No image';
 }
 
 function showCanvasState() {
@@ -199,7 +199,7 @@ async function initCapture() {
   } catch (err) {
     console.error(err);
     showEmptyState();
-    showToast('Lỗi tải ảnh chụp: ' + (err?.message || 'Không xác định'));
+    showToast('Failed to load screenshot: ' + (err?.message || 'Unknown error'));
   }
 }
 
@@ -381,7 +381,7 @@ function canvasToBlob(canvas) {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);
-      else reject(new Error('Không thể xuất ảnh PNG.'));
+      else reject(new Error('Failed to export PNG image.'));
     }, 'image/png');
   });
 }
@@ -438,7 +438,7 @@ function renderBulkBar() {
   const count = selectedCropIds.size;
   selectAllCrops.checked = count > 0 && count === crops.length;
   selectAllCrops.indeterminate = count > 0 && count < crops.length;
-  bulkSelectLabel.textContent = count > 0 ? `Đã chọn ${count}/${crops.length}` : 'Chọn tất cả';
+  bulkSelectLabel.textContent = count > 0 ? `Selected ${count}/${crops.length}` : 'Select all';
 
   const disabled = count === 0;
   btnBulkCopy.disabled = disabled;
@@ -446,8 +446,8 @@ function renderBulkBar() {
   btnBulkDelete.disabled = disabled;
 
   btnBulkCopy.textContent = count > 0 ? `Copy (${count})` : 'Copy';
-  btnBulkDownload.textContent = count > 0 ? `Tải (${count})` : 'Tải';
-  btnBulkDelete.textContent = count > 0 ? `Xóa (${count})` : 'Xóa';
+  btnBulkDownload.textContent = count > 0 ? `Download (${count})` : 'Download';
+  btnBulkDelete.textContent = count > 0 ? `Delete (${count})` : 'Delete';
 }
 
 function stitchCropsCanvas(list) {
@@ -480,7 +480,7 @@ function renderSidebar() {
   if (crops.length === 0) {
     sequentialBar.classList.add('hidden');
     cropListEl.innerHTML =
-      '<p class="empty-crops">Chưa có vùng cắt nào. Bạn có thể kéo chuột trên ảnh để khoanh vùng, chọn Chia 2x/3x/4x, hoặc gửi nguyên ảnh.</p>';
+      '<p class="empty-crops">No slices yet. Drag on the image to crop, pick Slice 2x/3x/4x or AI Smart Slice, or send the full image.</p>';
     return;
   }
 
@@ -489,7 +489,7 @@ function renderSidebar() {
   }
 
   sequentialBar.classList.remove('hidden');
-  seqCounterEl.textContent = `Mảnh ${activeCropIndex + 1} / ${crops.length}`;
+  seqCounterEl.textContent = `Slice ${activeCropIndex + 1} / ${crops.length}`;
   cropListEl.innerHTML = '';
 
   crops.forEach((crop, idx) => {
@@ -500,7 +500,7 @@ function renderSidebar() {
     checkbox.type = 'checkbox';
     checkbox.className = 'crop-check';
     checkbox.checked = selectedCropIds.has(crop.id);
-    checkbox.setAttribute('aria-label', `Chọn mảnh #${idx + 1}`);
+    checkbox.setAttribute('aria-label', `Select slice #${idx + 1}`);
     checkbox.addEventListener('click', (e) => e.stopPropagation());
     checkbox.addEventListener('change', () => {
       if (checkbox.checked) {
@@ -513,7 +513,7 @@ function renderSidebar() {
 
     const thumb = document.createElement('img');
     thumb.className = 'crop-thumb';
-    thumb.alt = `Mảnh #${idx + 1}`;
+    thumb.alt = `Slice #${idx + 1}`;
     thumb.src = getCropCanvas(crop).toDataURL('image/png');
 
     const meta = document.createElement('div');
@@ -524,7 +524,7 @@ function renderSidebar() {
 
     const title = document.createElement('span');
     title.className = 'crop-title';
-    title.textContent = `Mảnh #${idx + 1}`;
+    title.textContent = `Slice #${idx + 1}`;
 
     const size = document.createElement('span');
     size.className = 'crop-size';
@@ -546,16 +546,16 @@ function renderSidebar() {
       renderSidebar();
       try {
         await copyCropToClipboard(idx);
-        showToast(`Đã copy Mảnh #${idx + 1} vào Clipboard`);
+        showToast(`Copied Slice #${idx + 1} to Clipboard`);
       } catch (err) {
-        showToast('Không thể copy ảnh: ' + err.message);
+        showToast('Failed to copy image: ' + err.message);
       }
     });
 
     const btnDl = document.createElement('button');
     btnDl.type = 'button';
     btnDl.className = 'mini-btn';
-    btnDl.textContent = 'Tải PNG';
+    btnDl.textContent = 'Download';
     btnDl.addEventListener('click', (e) => {
       e.stopPropagation();
       downloadCrop(idx);
@@ -564,7 +564,7 @@ function renderSidebar() {
     const btnDel = document.createElement('button');
     btnDel.type = 'button';
     btnDel.className = 'mini-btn danger';
-    btnDel.textContent = 'Xóa';
+    btnDel.textContent = 'Delete';
     btnDel.addEventListener('click', (e) => {
       e.stopPropagation();
       removeCrop(idx);
@@ -610,7 +610,7 @@ function applyAutoSlice(count) {
   activeCropIndex = 0;
   render();
   renderSidebar();
-  showToast(`Đã chia thành ${count} mảnh (overlap ${overlapPct}%)`);
+  showToast(`Sliced into ${count} pieces (${overlapPct}% overlap)`);
 }
 
 function getPointerCoords(e) {
@@ -773,15 +773,15 @@ async function copyActiveAndAdvance() {
     await copyCropToClipboard(currentIdx);
     const nextIdx = (currentIdx + 1) % crops.length;
     if (crops.length > 1) {
-      showToast(`Đã copy Mảnh #${currentIdx + 1} — sẵn sàng chuyển sang Mảnh #${nextIdx + 1}`);
+      showToast(`Copied Slice #${currentIdx + 1} — ready for Slice #${nextIdx + 1}`);
       activeCropIndex = nextIdx;
       render();
       renderSidebar();
     } else {
-      showToast(`Đã copy Mảnh #${currentIdx + 1} vào Clipboard`);
+      showToast(`Copied Slice #${currentIdx + 1} to Clipboard`);
     }
   } catch (err) {
-    showToast('Không thể copy ảnh: ' + err.message);
+    showToast('Failed to copy image: ' + err.message);
   }
 }
 
@@ -794,7 +794,7 @@ function stepActiveSlice(delta) {
 
 async function sendToAI(target) {
   if (!sourceCanvas.width) {
-    showToast('Chưa có ảnh để gửi.');
+    showToast('No image to send.');
     return;
   }
 
@@ -826,12 +826,12 @@ async function sendToAI(target) {
     });
     if (res?.ok) {
       const label = AI_LABELS[target] || target;
-      showToast(`Đang mở ${label} và dán ${images.length} ảnh...`);
+      showToast(`Opening ${label} and attaching ${images.length} image(s)...`);
     } else {
-      showToast(res?.error || 'Không thể gửi sang AI.');
+      showToast(res?.error || 'Failed to send to AI.');
     }
   } catch (err) {
-    showToast('Lỗi gửi sang AI: ' + (err?.message || 'Không xác định'));
+    showToast('Error sending to AI: ' + (err?.message || 'Unknown error'));
   }
 }
 
@@ -864,19 +864,19 @@ btnBulkCopy.addEventListener('click', async () => {
     const blob = await canvasToBlob(canvas);
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
     if (selected.length === 1) {
-      showToast('Đã copy 1 mảnh vào Clipboard');
+      showToast('Copied 1 slice to Clipboard');
     } else {
-      showToast(`Đã gộp & copy ${selected.length} mảnh thành 1 ảnh vào Clipboard`);
+      showToast(`Merged & copied ${selected.length} slices as 1 image`);
     }
   } catch (err) {
-    showToast('Không thể copy ảnh: ' + err.message);
+    showToast('Failed to copy image: ' + err.message);
   }
 });
 
 btnBulkDownload.addEventListener('click', async () => {
   const selected = getSelectedCrops();
   if (selected.length === 0) return;
-  showToast(`Đang tải ${selected.length} mảnh ảnh...`);
+  showToast(`Downloading ${selected.length} slices...`);
   for (const crop of selected) {
     const originalIdx = crops.findIndex((c) => c.id === crop.id);
     downloadCrop(originalIdx);
@@ -896,7 +896,7 @@ btnBulkDelete.addEventListener('click', () => {
   }
   render();
   renderSidebar();
-  showToast(`Đã xóa ${count} mảnh`);
+  showToast(`Deleted ${count} slice(s)`);
 });
 
 btnSmartSlice.addEventListener('click', () => {
@@ -904,7 +904,7 @@ btnSmartSlice.addEventListener('click', () => {
   const count = Math.max(1, Math.ceil(sourceCanvas.height / AI_OPTIMAL_SLICE_HEIGHT));
   applyAutoSlice(count);
   const avgH = Math.round(sourceCanvas.height / count);
-  showToast(`Đã chia chuẩn AI thành ${count} mảnh (~${avgH}px/mảnh)`);
+  showToast(`AI Smart Slice: ${count} pieces (~${avgH}px each)`);
 });
 
 btnZoomFit.addEventListener('click', () => setZoomMode('fit'));
@@ -926,7 +926,7 @@ btnCopyPrompt.addEventListener('click', async () => {
   const text = promptInput.value.trim();
   if (!text) return;
   await navigator.clipboard.writeText(text);
-  showToast('Đã copy Prompt vào Clipboard');
+  showToast('Prompt copied to Clipboard');
 });
 
 btnClearPrompt.addEventListener('click', () => {
@@ -999,9 +999,9 @@ window.addEventListener('keydown', async (e) => {
       renderSidebar();
       try {
         await copyCropToClipboard(idx);
-        showToast(`Đã chọn & copy Mảnh #${idx + 1}`);
+        showToast(`Selected & copied Slice #${idx + 1}`);
       } catch (err) {
-        showToast('Không thể copy ảnh: ' + err.message);
+        showToast('Failed to copy image: ' + err.message);
       }
     }
   }

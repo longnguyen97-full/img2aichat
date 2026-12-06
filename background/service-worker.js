@@ -61,7 +61,7 @@ async function openEditorTab() {
 
 async function captureVisible(tab) {
   if (!tab || !isCapturableUrl(tab.url)) {
-    throw new Error('Không thể chụp trang hệ thống hoặc trang bị hạn chế bởi trình duyệt.');
+    throw new Error('Cannot capture browser system pages or restricted URLs.');
   }
 
   const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
@@ -88,7 +88,7 @@ async function runInTab(tabId, func, args = []) {
 
 async function captureFullPage(tab) {
   if (!tab || !isCapturableUrl(tab.url)) {
-    throw new Error('Không thể chụp toàn trang trên tab hệ thống hoặc tab bị hạn chế.');
+    throw new Error('Cannot run full-page capture on browser system pages or restricted URLs.');
   }
 
   const meta = await runInTab(tab.id, () => {
@@ -181,7 +181,7 @@ async function captureFullPage(tab) {
   });
 
   if (!meta || !meta.containerHeight) {
-    throw new Error('Không đọc được kích thước trang để chụp cuộn.');
+    throw new Error('Could not read page dimensions for full-page capture.');
   }
 
   const frames = [];
@@ -197,7 +197,7 @@ async function captureFullPage(tab) {
         if (hud) {
           const textEl = document.getElementById('img2aichat-hud-text');
           if (textEl) {
-            textEl.textContent = `Img2AIChat: Đang chụp toàn trang (${count}/${maxSteps})...`;
+            textEl.textContent = `Img2AIChat: Capturing full page (${count}/${maxSteps})...`;
           }
           hud.style.display = show ? 'flex' : 'none';
         }
@@ -242,12 +242,12 @@ async function captureFullPage(tab) {
 
         const text = document.createElement('span');
         text.id = 'img2aichat-hud-text';
-        text.textContent = `Img2AIChat: Đang chụp toàn trang (1/${maxSteps})...`;
+        text.textContent = `Img2AIChat: Capturing full page (1/${maxSteps})...`;
 
         const stopBtn = document.createElement('button');
         stopBtn.id = 'img2aichat-hud-stop';
         stopBtn.type = 'button';
-        stopBtn.textContent = 'Dừng & Mở Editor (Esc)';
+        stopBtn.textContent = 'Stop & Open Editor (Esc)';
         Object.assign(stopBtn.style, {
           background: '#ef4444',
           color: '#ffffff',
@@ -261,7 +261,7 @@ async function captureFullPage(tab) {
 
         const triggerStop = () => {
           window.__img2aichatStopCapture = true;
-          stopBtn.textContent = 'Đang dừng...';
+          stopBtn.textContent = 'Stopping...';
           stopBtn.disabled = true;
           stopBtn.style.opacity = '0.7';
         };
@@ -477,7 +477,7 @@ async function handleSendToAI(message) {
   const prompt = typeof message?.prompt === 'string' ? message.prompt : '';
 
   if (images.length === 0) {
-    throw new Error('Không có mảnh ảnh nào để gửi.');
+    throw new Error('No image slices to send.');
   }
 
   await chrome.storage.local.set({
@@ -802,7 +802,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const tab = await getActiveTab();
           if (!tab || !isCapturableUrl(tab.url)) {
             throw new Error(
-              'Không thể chụp trang hệ thống của Chrome (chrome://, Chrome Web Store...). Hãy mở một trang web thông thường.'
+              'Cannot capture browser system pages (chrome://, Chrome Web Store, etc.). Please open a regular webpage.'
             );
           }
           sendResponse({ ok: true });
@@ -838,7 +838,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: false, error: 'Unsupported message type' });
       }
     } catch (err) {
-      sendResponse({ ok: false, error: err?.message || 'Lỗi không xác định' });
+      sendResponse({ ok: false, error: err?.message || 'Unknown error' });
     }
   })();
 

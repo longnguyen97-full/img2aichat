@@ -34,18 +34,18 @@ async function triggerCapture(type, loadingMessage) {
       window.close();
       return;
     }
-    showError(response?.error || 'Không thể chụp màn hình trang này.');
+    showError(response?.error || 'Unable to capture this page.');
   } catch (err) {
-    showError(err?.message || 'Đã xảy ra lỗi khi gửi lệnh chụp.');
+    showError(err?.message || 'Failed to send capture command.');
   } finally {
     setBusy(false);
   }
 }
 
 btnVisible.addEventListener('click', () => {
-  triggerCapture('CAPTURE_VISIBLE', 'Đang chụp vùng hiển thị...');
+  triggerCapture('CAPTURE_VISIBLE', 'Capturing visible area...');
 });
 
 btnFullpage.addEventListener('click', () => {
-  triggerCapture('CAPTURE_FULLPAGE', 'Đang cuộn và chụp trang...');
+  triggerCapture('CAPTURE_FULLPAGE', 'Scrolling and capturing page...');
 });

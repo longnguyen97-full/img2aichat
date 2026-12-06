@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Img2AIChat — Trình cắt & gửi ảnh</title>
+  <link rel="stylesheet" href="editor.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <img src="../assets/icons/icon48.png" alt="Img2AIChat logo" width="24" height="24" />
+        <h1>Img2AIChat</h1>
+      </div>
+      <span id="image-info" class="meta-badge">Đang tải ảnh...</span>
+    </div>
+
+    <div class="toolbar-group" role="toolbar" aria-label="Công cụ phân đoạn ảnh">
+      <button type="button" class="tool-btn" data-slice="2">Chia 2x</button>
+      <button type="button" class="tool-btn" data-slice="3">Chia 3x</button>
+      <button type="button" class="tool-btn" data-slice="4">Chia 4x</button>
+      <button id="btn-smart-slice" type="button" class="tool-btn" title="Tự động chia mảnh tối ưu (~1800px/mảnh) giúp AI đọc rõ chữ">Chia chuẩn AI</button>
+      <label class="overlap-field" title="Phần chồng lấp giúp tránh cắt ngang dòng chữ">
+        <span>Overlap</span>
+        <input id="overlap-input" type="number" min="0" max="20" value="6" />
+        <span>%</span>
+      </label>
+      <button id="btn-clear-crops" type="button" class="tool-btn danger">Xóa tất cả</button>
+    </div>
+
+    <div class="topbar-right">
+      <button id="btn-zoom-fit" type="button" class="tool-btn active">Fit</button>
+      <button id="btn-zoom-width" type="button" class="tool-btn">Fit Width</button>
+      <button id="btn-zoom-100" type="button" class="tool-btn">100%</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section id="canvas-stage" class="canvas-stage">
+      <div id="empty-state" class="empty-state hidden">
+        <h2>Chưa có ảnh chụp nào</h2>
+        <p>Hãy nhấn icon Img2AIChat hoặc dùng <kbd>Alt+Shift+S</kbd> để chụp màn hình, hoặc tải ảnh PNG/JPG từ máy để thử nghiệm.</p>
+        <label class="upload-btn">
+          Chọn ảnh từ máy
+          <input id="file-fallback" type="file" accept="image/*" hidden />
+        </label>
+      </div>
+      <div id="canvas-wrapper" class="canvas-wrapper hidden">
+        <canvas id="editor-canvas"></canvas>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Danh sách mảnh (<span id="crop-count">0</span>)</h2>
+          <span class="hint-text">Kéo trên ảnh để tạo vùng</span>
+        </div>
+
+        <div id="sequential-bar" class="sequential-bar hidden">
+          <div class="seq-status">
+            <span id="seq-counter">Mảnh 1 / 1</span>
+            <span class="seq-shortcuts">Phím: <kbd>[</kbd> <kbd>C</kbd> <kbd>]</kbd> <kbd>1-9</kbd></span>
+          </div>
+          <div class="seq-controls">
+            <button id="btn-prev-slice" type="button" class="seq-btn" title="Mảnh trước ([)">← Trước</button>
+            <button id="btn-copy-next" type="button" class="seq-btn primary" title="Copy mảnh hiện tại & chuyển tiếp (C)">Copy &amp; Tiếp</button>
+            <button id="btn-next-slice" type="button" class="seq-btn" title="Mảnh tiếp (])">Tiếp →</button>
+          </div>
+        </div>
+
+        <div id="bulk-bar" class="bulk-bar hidden">
+          <label class="bulk-select-all">
+            <input id="select-all-crops" type="checkbox" />
+            <span id="bulk-select-label">Chọn tất cả</span>
+          </label>
+          <div class="bulk-actions">
+            <button id="btn-bulk-copy" type="button" class="mini-btn" disabled>Copy</button>
+            <button id="btn-bulk-download" type="button" class="mini-btn" disabled>Tải</button>
+            <button id="btn-bulk-delete" type="button" class="mini-btn danger" disabled>Xóa</button>
+          </div>
+        </div>
+
+        <div id="crop-list" class="crop-list">
+          <p class="empty-crops">Chưa có vùng cắt nào. Bạn có thể kéo chuột trên ảnh để khoanh vùng, chọn Chia 2x/3x/4x, hoặc gửi nguyên ảnh.</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Prompt mẫu (Tùy chọn)</h2>
+          <div class="prompt-mini-actions">
+            <button id="btn-copy-prompt" type="button" class="mini-btn">Copy Prompt</button>
+            <button id="btn-clear-prompt" type="button" class="mini-btn">Xóa</button>
+          </div>
+        </div>
+        <div id="preset-chips" class="preset-chips">
+          <button type="button" class="chip" data-prompt="Giải thích biểu đồ này">Giải thích biểu đồ này</button>
+          <button type="button" class="chip" data-prompt="Chuyển bảng này sang Markdown">Chuyển bảng này sang Markdown</button>
+          <button type="button" class="chip" data-prompt="Tóm tắt nội dung chính">Tóm tắt nội dung chính</button>
+          <button type="button" class="chip" data-prompt="Giải thích &amp; tìm lỗi đoạn code này">Giải thích &amp; tìm lỗi đoạn code này</button>
+          <button type="button" class="chip" data-prompt="Dịch toàn bộ nội dung sang tiếng Việt">Dịch toàn bộ nội dung sang tiếng Việt</button>
+        </div>
+        <textarea id="prompt-input" rows="3" placeholder="Nhập hoặc chọn prompt đính kèm khi gửi sang AI..."></textarea>
+      </section>
+
+      <section class="send-panel">
+        <span class="send-title">Gửi nhanh sang AI</span>
+        <div class="send-grid">
+          <button type="button" class="send-btn gemini" data-ai-target="gemini">Gemini</button>
+          <button type="button" class="send-btn chatgpt" data-ai-target="chatgpt">ChatGPT</button>
+          <button type="button" class="send-btn claude" data-ai-target="claude">Claude</button>
+          <button type="button" class="send-btn aistudio" data-ai-target="aistudio">AI Studio</button>
+          <button type="button" class="send-btn perplexity" data-ai-target="perplexity">Perplexity</button>
+          <button type="button" class="send-btn grok" data-ai-target="grok">Grok</button>
+        </div>
+        <p class="send-note">Lưu ý: Cần đăng nhập sẵn trang AI Chat trên trình duyệt để tự động đính kèm ảnh.</p>
+      </section>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="editor.js"></script>
+</body>
+</html>

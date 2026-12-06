@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Img2AIChat</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <img src="../assets/icons/icon48.png" alt="Img2AIChat logo" width="24" height="24" />
+      <h1>Img2AIChat</h1>
+    </div>
+    <span class="version">v1.0</span>
+  </header>
+
+  <main class="actions">
+    <button id="btn-visible" type="button" class="action-btn primary">
+      <span class="btn-main">
+        <span class="btn-title">Chụp vùng hiển thị</span>
+        <span class="btn-desc">Chụp nhanh phần đang xem trên màn hình</span>
+      </span>
+      <kbd class="shortcut">Alt+Shift+S</kbd>
+    </button>
+
+    <button id="btn-fullpage" type="button" class="action-btn secondary">
+      <span class="btn-main">
+        <span class="btn-title">Chụp toàn trang (Cuộn)</span>
+        <span class="btn-desc">Tự động cuộn và ghép toàn bộ trang web</span>
+      </span>
+      <kbd class="shortcut">Alt+Shift+F</kbd>
+    </button>
+
+    <div id="status-box" class="status hidden" role="status" aria-live="polite"></div>
+    <div id="error-box" class="error hidden" role="alert"></div>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -63,6 +63,21 @@ img2aichat/
 
 ---
 
+## Release & Deployment
+
+- **Local Preflight & Packaging:**
+  ```powershell
+  # Validate manifest, JS syntax, CSP, and build dist/img2aichat-v<version>.zip
+  .\scripts\release.ps1
+
+  # Bump version (patch | minor | major), build zip, commit, tag, and push
+  .\scripts\release.ps1 -Bump patch -Push
+  ```
+- **Automated CI/CD (`.github/workflows/publish.yml`):**
+  Pushing a `v*` tag triggers preflight checks, builds the `.zip` artifact, creates a GitHub Release, and automatically uploads/publishes to the Chrome Web Store when the 4 repository secrets (`CHROME_EXTENSION_ID`, `CHROME_CLIENT_ID`, `CHROME_CLIENT_SECRET`, `CHROME_REFRESH_TOKEN`) are configured.
+
+---
+
 ## License
 
 Distributed under the **MIT License**. See `LICENSE` for more information.

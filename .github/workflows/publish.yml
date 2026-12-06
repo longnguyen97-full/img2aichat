@@ -1,0 +1,99 @@
+name: Build & Publish Chrome Extension
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish_to_store:
+        description: 'Upload and submit to Chrome Web Store (requires CWS secrets)'
+        required: false
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run preflight checks
+        run: node scripts/preflight.mjs
+
+      - name: Package Chrome Web Store zip
+        id: package
+        run: |
+          VERSION=$(node -e "console.log(JSON.parse(require('fs').readFileSync('manifest.json','utf8')).version)")
+          mkdir -p dist
+          ZIP_NAME="img2aichat-v${VERSION}.zip"
+          zip -r "dist/${ZIP_NAME}" manifest.json popup background editor content assets
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+          echo "zip_path=dist/${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.zip_name }}
+          path: ${{ steps.package.outputs.zip_path }}
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.package.outputs.zip_path }}
+          generate_release_notes: true
+
+      - name: Upload & Submit to Chrome Web Store
+        if: ${{ github.event_name == 'push' || inputs.publish_to_store == 'true' }}
+        env:
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+          ZIP_PATH: ${{ steps.package.outputs.zip_path }}
+        run: |
+          if [ -z "$CHROME_EXTENSION_ID" ] || [ -z "$CHROME_CLIENT_ID" ] || [ -z "$CHROME_CLIENT_SECRET" ] || [ -z "$CHROME_REFRESH_TOKEN" ]; then
+            echo "Chrome Web Store secrets are not configured. Skipping Store upload."
+            exit 0
+          fi
+
+          TOKEN_JSON=$(curl -sS -X POST "https://oauth2.googleapis.com/token" \
+            -d "client_id=${CHROME_CLIENT_ID}" \
+            -d "client_secret=${CHROME_CLIENT_SECRET}" \
+            -d "refresh_token=${CHROME_REFRESH_TOKEN}" \
+            -d "grant_type=refresh_token")
+
+          ACCESS_TOKEN=$(node -e "const d = JSON.parse(process.argv[1]); if (!d.access_token) { console.error(d); process.exit(1); } console.log(d.access_token);" "$TOKEN_JSON")
+
+          UPLOAD_RESP=$(curl -sS -X PUT \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "x-goog-api-version: 2" \
+            -T "${ZIP_PATH}" \
+            "https://www.googleapis.com/upload/chromewebstore/v1.1/items/${CHROME_EXTENSION_ID}")
+
+          echo "Upload response: ${UPLOAD_RESP}"
+          node -e "const d = JSON.parse(process.argv[1]); if (d.uploadState !== 'SUCCESS') process.exit(1);" "$UPLOAD_RESP"
+
+          PUBLISH_RESP=$(curl -sS -X POST \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "x-goog-api-version: 2" \
+            -H "Content-Length: 0" \
+            "https://www.googleapis.com/chromewebstore/v1.1/items/${CHROME_EXTENSION_ID}/publish")
+
+          echo "Publish response: ${PUBLISH_RESP}"
+          node -e "const d = JSON.parse(process.argv[1]); const ok = Array.isArray(d.status) && d.status.includes('OK'); if (!ok) process.exit(1);" "$PUBLISH_RESP"

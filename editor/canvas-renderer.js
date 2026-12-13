@@ -75,9 +75,9 @@ function drawCallout(targetCtx, x, y, number, refWidth) {
   targetCtx.restore();
 }
 
-function drawTextAnnotation(targetCtx, x, y, text, refWidth) {
-  const content = String(text || '').trim();
-  if (!content) return;
+export function getTextAnnotationBounds(ann, refWidth = sourceCanvas.width) {
+  const content = String(ann?.text || '').trim();
+  if (!content || !refWidth) return null;
 
   const fontSize = Math.max(16, Math.round(refWidth / 54));
   const padX = Math.max(8, Math.round(fontSize * 0.5));
@@ -87,25 +87,52 @@ function drawTextAnnotation(targetCtx, x, y, text, refWidth) {
   const radius = Math.max(6, Math.round(fontSize * 0.35));
   const lines = content.split(/\r?\n/);
 
+  compositedCtx.save();
+  compositedCtx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  const maxTextW = Math.max(...lines.map((line) => compositedCtx.measureText(line).width));
+  compositedCtx.restore();
+
+  const w = Math.round(maxTextW + padX * 2);
+  const h = Math.round(lines.length * lineHeight + padY * 2);
+  return {
+    x: ann.x,
+    y: ann.y,
+    w,
+    h,
+    fontSize,
+    padX,
+    padY,
+    lineHeight,
+    borderW,
+    radius,
+    lines,
+  };
+}
+
+function drawTextAnnotation(targetCtx, ann, refWidth) {
+  const bounds = getTextAnnotationBounds(ann, refWidth);
+  if (!bounds) return;
+
   targetCtx.save();
-  targetCtx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-  const maxTextW = Math.max(...lines.map((line) => targetCtx.measureText(line).width));
-  const boxW = Math.round(maxTextW + padX * 2);
-  const boxH = Math.round(lines.length * lineHeight + padY * 2);
+  targetCtx.font = `700 ${bounds.fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
 
   targetCtx.beginPath();
-  targetCtx.roundRect(x, y, boxW, boxH, radius);
+  targetCtx.roundRect(bounds.x, bounds.y, bounds.w, bounds.h, bounds.radius);
   targetCtx.fillStyle = 'rgba(15, 23, 42, 0.9)';
   targetCtx.fill();
-  targetCtx.lineWidth = borderW;
+  targetCtx.lineWidth = bounds.borderW;
   targetCtx.strokeStyle = '#ef4444';
   targetCtx.stroke();
 
   targetCtx.fillStyle = '#ffffff';
   targetCtx.textAlign = 'left';
   targetCtx.textBaseline = 'top';
-  lines.forEach((line, idx) => {
-    targetCtx.fillText(line, x + padX, y + padY + idx * lineHeight);
+  bounds.lines.forEach((line, idx) => {
+    targetCtx.fillText(
+      line,
+      bounds.x + bounds.padX,
+      bounds.y + bounds.padY + idx * bounds.lineHeight
+    );
   });
   targetCtx.restore();
 }
@@ -165,7 +192,9 @@ export function getCompositedCanvas() {
     } else if (ann.type === 'callout') {
       drawCallout(compositedCtx, ann.x, ann.y, ann.number, sourceCanvas.width);
     } else if (ann.type === 'text') {
-      drawTextAnnotation(compositedCtx, ann.x, ann.y, ann.text, sourceCanvas.width);
+      if (ann.id !== state.editingTextAnnotationId) {
+        drawTextAnnotation(compositedCtx, ann, sourceCanvas.width);
+      }
     }
   }
 

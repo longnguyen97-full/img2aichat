@@ -34,10 +34,16 @@ import { loadCaptureIntoCanvas, loadImageFileIntoCanvas } from './stitcher.js';
 import { addExternalImageFiles } from './external-images.js';
 import {
   initPromptsAndSettings,
+  renderCalloutMentionBar,
   renderSendButtons,
   sendToAI,
   updatePageContextUI,
 } from './prompts-and-settings.js';
+
+function syncEditorUI() {
+  renderSidebar();
+  renderCalloutMentionBar();
+}
 
 function setZoomMode(mode) {
   state.zoomMode = mode;
@@ -141,7 +147,7 @@ function handleUndo() {
   if (!undo()) return;
   invalidateCompositeCache();
   render();
-  renderSidebar();
+  syncEditorUI();
   showToast('Undid last action');
 }
 
@@ -149,7 +155,7 @@ function handleRedo() {
   if (!redo()) return;
   invalidateCompositeCache();
   render();
-  renderSidebar();
+  syncEditorUI();
   showToast('Redid action');
 }
 
@@ -206,7 +212,7 @@ function initEventBindings() {
     state.forceCreateCrop = false;
     invalidateCompositeCache();
     render();
-    renderSidebar();
+    syncEditorUI();
   });
 
   dom.btnClearSlices?.addEventListener('click', () => {
@@ -312,7 +318,7 @@ function initEventBindings() {
     if (!file) return;
     await loadImageFileIntoCanvas(file, {
       applyDefaultZoom: applyDefaultZoomForImage,
-      renderSidebar,
+      renderSidebar: syncEditorUI,
       onSourceContextChange: updatePageContextUI,
     });
   });
@@ -336,7 +342,7 @@ function initEventBindings() {
     if (!confirmReplaceCanvasIfDirty()) return;
     await loadImageFileIntoCanvas(file, {
       applyDefaultZoom: applyDefaultZoomForImage,
-      renderSidebar,
+      renderSidebar: syncEditorUI,
       onSourceContextChange: updatePageContextUI,
     });
     showToast('Loaded dropped image');
@@ -374,7 +380,7 @@ function initEventBindings() {
     if (!confirmReplaceCanvasIfDirty()) return;
     await loadImageFileIntoCanvas(file, {
       applyDefaultZoom: applyDefaultZoomForImage,
-      renderSidebar,
+      renderSidebar: syncEditorUI,
       onSourceContextChange: updatePageContextUI,
     });
     showToast('Pasted image from Clipboard');
@@ -452,7 +458,7 @@ function initEventBindings() {
 async function boot() {
   initEventBindings();
   initInteractions({
-    onSidebarUpdate: renderSidebar,
+    onSidebarUpdate: syncEditorUI,
     onActiveSliceChange: updateActiveSliceUI,
   });
   renderSendButtons(sendToAI);
@@ -462,7 +468,7 @@ async function boot() {
     onSourceContextChange: updatePageContextUI,
   });
   updatePageContextUI();
-  renderSidebar();
+  syncEditorUI();
 }
 
 boot();

@@ -11,6 +11,11 @@ import {
   state,
 } from './state.js';
 import { getHandlePositions, render, scheduleRender } from './canvas-renderer.js';
+import {
+  clampTextAnnotationPosition,
+  hitTestTextAnnotation,
+  openInlineTextInput,
+} from './text-annotation-controller.js';
 
 const HANDLE_CURSORS = {
   nw: 'nwse-resize',
@@ -24,7 +29,6 @@ const HANDLE_CURSORS = {
 };
 
 let dragState = null;
-let activeTextInput = null;
 
 function getNextCalloutNumber() {
   return (
@@ -33,70 +37,6 @@ function getNextCalloutNumber() {
       0
     ) + 1
   );
-}
-
-function openInlineTextInput(pt, onSidebarUpdate) {
-  if (activeTextInput) {
-    activeTextInput.remove();
-    activeTextInput = null;
-  }
-
-  const input = document.createElement('input');
-  input.type = 'text';
-  input.className = 'canvas-text-input';
-  input.placeholder = 'Type label...';
-  const maxLeft = Math.max(4, dom.editorCanvas.width - 140);
-  const maxTop = Math.max(4, dom.editorCanvas.height - 32);
-  input.style.left = `${Math.min(maxLeft, Math.max(4, Math.round(pt.displayX)))}px`;
-  input.style.top = `${Math.min(maxTop, Math.max(4, Math.round(pt.displayY)))}px`;
-
-  let settled = false;
-  const commit = () => {
-    if (settled) return;
-    settled = true;
-    const text = input.value.trim();
-    if (activeTextInput === input) {
-      activeTextInput = null;
-    }
-    input.remove();
-    if (!text) return;
-
-    pushHistory();
-    state.annotations.push({
-      id: state.nextAnnotationId++,
-      type: 'text',
-      x: Math.round(pt.nativeX),
-      y: Math.round(pt.nativeY),
-      text,
-    });
-    state.annotationsVersion += 1;
-    render();
-    onSidebarUpdate();
-  };
-
-  const cancel = () => {
-    if (settled) return;
-    settled = true;
-    if (activeTextInput === input) {
-      activeTextInput = null;
-    }
-    input.remove();
-  };
-
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      commit();
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      cancel();
-    }
-  });
-  input.addEventListener('blur', commit);
-
-  activeTextInput = input;
-  dom.canvasWrapper.appendChild(input);
-  requestAnimationFrame(() => input.focus());
 }
 
 function getPointerCoords(e) {
@@ -139,7 +79,7 @@ function hitTestCrop(nativeX, nativeY) {
 
 function updateHoverCursor(pt, altKey = false) {
   if (state.activeTool === 'text') {
-    dom.editorCanvas.style.cursor = 'text';
+    dom.editorCanvas.style.cursor = hitTestTextAnnotation(pt.nativeX, pt.nativeY) ? 'move' : 'text';
     return;
   }
   if (state.activeTool === 'callout') {
@@ -189,7 +129,22 @@ export function initInteractions({ onSidebarUpdate, onActiveSliceChange }) {
     }
 
     if (state.activeTool === 'text') {
-      openInlineTextInput(pt, onSidebarUpdate);
+      const hit = hitTestTextAnnotation(pt.nativeX, pt.nativeY);
+      if (hit) {
+        dragState = {
+          mode: 'move-text',
+          annotationId: hit.annotation.id,
+          startNativeX: pt.nativeX,
+          startNativeY: pt.nativeY,
+          origX: hit.annotation.x,
+          origY: hit.annotation.y,
+          bounds: hit.bounds,
+          moved: false,
+          historySaved: false,
+        };
+        return;
+      }
+      openInlineTextInput({ pt, onSidebarUpdate });
       return;
     }
 
@@ -277,6 +232,15 @@ export function initInteractions({ onSidebarUpdate, onActiveSliceChange }) {
     };
   });
 
+  dom.editorCanvas.addEventListener('dblclick', (e) => {
+    if (!sourceCanvas.width || state.activeTool !== 'text') return;
+    const pt = getPointerCoords(e);
+    const hit = hitTestTextAnnotation(pt.nativeX, pt.nativeY);
+    if (hit) {
+      openInlineTextInput({ pt, existingAnnotation: hit.annotation, onSidebarUpdate });
+    }
+  });
+
   window.addEventListener('mousemove', (e) => {
     if (!sourceCanvas.width) return;
     const pt = getPointerCoords(e);
@@ -327,6 +291,29 @@ export function initInteractions({ onSidebarUpdate, onActiveSliceChange }) {
       return;
     }
 
+    if (dragState.mode === 'move-text') {
+      if (!dragState.moved) {
+        if (Math.hypot(dx, dy) < 3) return;
+        dragState.moved = true;
+      }
+      if (!dragState.historySaved) {
+        pushHistory();
+        dragState.historySaved = true;
+      }
+      const ann = state.annotations.find((item) => item.id === dragState.annotationId);
+      if (!ann) return;
+      const pos = clampTextAnnotationPosition(
+        dragState.origX + dx,
+        dragState.origY + dy,
+        dragState.bounds
+      );
+      ann.x = pos.x;
+      ann.y = pos.y;
+      state.annotationsVersion += 1;
+      scheduleRender();
+      return;
+    }
+
     if (!dragState.historySaved && (Math.abs(dx) > 1 || Math.abs(dy) > 1)) {
       pushHistory();
       dragState.historySaved = true;
@@ -369,6 +356,14 @@ export function initInteractions({ onSidebarUpdate, onActiveSliceChange }) {
     if (!dragState) return;
     const current = dragState;
     dragState = null;
+
+    if (current.mode === 'move-text') {
+      if (current.moved) {
+        render();
+        onSidebarUpdate();
+      }
+      return;
+    }
 
     if (current.mode === 'annotate') {
       const dx = current.endNativeX - current.startNativeX;

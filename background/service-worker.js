@@ -74,7 +74,11 @@ chrome.commands.onCommand.addListener(async (command) => {
       await runExclusiveCapture(tab, captureFullPage);
     }
   } catch (err) {
-    console.error('[Img2AIChat] Command error:', err);
+    if (String(err?.message || '').includes('restricted URLs')) {
+      console.warn('[Img2AIChat] Command skipped:', err.message);
+    } else {
+      console.error('[Img2AIChat] Command error:', err);
+    }
   }
 });
 

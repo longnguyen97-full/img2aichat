@@ -55,6 +55,84 @@ function renderPromptChips() {
   customPrompts.forEach((p) => createChip(p, true));
 }
 
+function getCalloutNumbers() {
+  const nums = new Set();
+  for (const ann of state.annotations) {
+    if (ann.type === 'callout') {
+      const n = Number(ann.number);
+      if (Number.isFinite(n) && n > 0) nums.add(n);
+    }
+  }
+  return Array.from(nums).sort((a, b) => a - b);
+}
+
+function insertTextAtCursor(textarea, text) {
+  const value = textarea.value || '';
+  const start = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : value.length;
+  const end = typeof textarea.selectionEnd === 'number' ? textarea.selectionEnd : value.length;
+  const needsLeadingSpace = start > 0 && !/\s/.test(value[start - 1]);
+  const inserted = (needsLeadingSpace ? ' ' : '') + text;
+  textarea.value = value.slice(0, start) + inserted + value.slice(end);
+  const nextPos = start + inserted.length;
+  textarea.focus();
+  textarea.setSelectionRange(nextPos, nextPos);
+}
+
+export function renderCalloutMentionBar() {
+  if (!dom.calloutMentionBar || !dom.calloutMentionChips) return;
+  const numbers = getCalloutNumbers();
+  dom.calloutMentionChips.innerHTML = '';
+
+  if (numbers.length === 0) {
+    dom.calloutMentionBar.classList.add('hidden');
+    return;
+  }
+
+  dom.calloutMentionBar.classList.remove('hidden');
+
+  for (const num of numbers) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'callout-tag-chip';
+    btn.textContent = `#${num}`;
+    btn.title = `Insert #${num} at cursor`;
+    btn.addEventListener('click', () => insertTextAtCursor(dom.promptInput, `#${num} `));
+    dom.calloutMentionChips.appendChild(btn);
+  }
+
+  const explainBtn = document.createElement('button');
+  explainBtn.type = 'button';
+  explainBtn.className = 'callout-action-chip';
+  explainBtn.textContent = 'Explain all';
+  explainBtn.title = 'Fill prompt to explain all numbered markers';
+  explainBtn.addEventListener('click', () => {
+    dom.promptInput.value =
+      numbers.length === 1
+        ? `Explain the area marked #${numbers[0]} (red circle) in this image.`
+        : `Explain each numbered red marker (${numbers.map((n) => `#${n}`).join(', ')}) in this image.`;
+    dom.promptInput.focus();
+  });
+  dom.calloutMentionChips.appendChild(explainBtn);
+
+  const listBtn = document.createElement('button');
+  listBtn.type = 'button';
+  listBtn.className = 'callout-action-chip';
+  listBtn.textContent =
+    numbers.length === 1 ? 'Template' : `List #${numbers[0]}-#${numbers[numbers.length - 1]}`;
+  listBtn.title = 'Fill a structured list template for all markers';
+  listBtn.addEventListener('click', () => {
+    const lines = [
+      'Refer to the red numbered markers in the image:',
+      ...numbers.map((n) => `- #${n}: `),
+    ];
+    dom.promptInput.value = lines.join('\n');
+    const firstItemEnd = lines[0].length + 1 + lines[1].length;
+    dom.promptInput.focus();
+    dom.promptInput.setSelectionRange(firstItemEnd, firstItemEnd);
+  });
+  dom.calloutMentionChips.appendChild(listBtn);
+}
+
 export function renderSendButtons(onSend) {
   dom.sendGridEl.innerHTML = '';
   for (const target of AI_TARGETS) {
@@ -239,4 +317,5 @@ export async function initPromptsAndSettings() {
   });
 
   renderPromptChips();
+  renderCalloutMentionBar();
 }

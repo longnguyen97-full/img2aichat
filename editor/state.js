@@ -41,6 +41,8 @@ export const dom = {
   btnCopyNext: document.getElementById('btn-copy-next'),
   btnNextSlice: document.getElementById('btn-next-slice'),
   presetChipsEl: document.getElementById('preset-chips'),
+  calloutMentionBar: document.getElementById('callout-mention-bar'),
+  calloutMentionChips: document.getElementById('callout-mention-chips'),
   promptInput: document.getElementById('prompt-input'),
   pageContextRow: document.getElementById('page-context-row'),
   includePageContextCheck: document.getElementById('include-page-context'),
@@ -70,6 +72,7 @@ export const state = {
   annotations: [],
   nextAnnotationId: 1,
   annotationsVersion: 0,
+  editingTextAnnotationId: null,
   activeTool: 'crop',
   forceCreateCrop: false,
   filmstripMinimized: false,
@@ -136,6 +139,7 @@ function restoreSnapshot(snap) {
   state.annotations = snap.annotations.map((a) => ({ ...a }));
   state.activeCropIndex = snap.activeCropIndex;
   state.forceCreateCrop = false;
+  state.editingTextAnnotationId = null;
   state.annotationsVersion += 1;
 }
 

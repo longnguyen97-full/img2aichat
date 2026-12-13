@@ -1,0 +1,130 @@
+.send-panel {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.send-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.send-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.send-scope-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #a5f3fc;
+  background: rgba(6, 182, 212, 0.14);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.send-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.send-opt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.send-opt select {
+  background: var(--bg-card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 4px;
+  font-size: 11px;
+}
+
+.send-opt-check {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.send-opt-check input {
+  accent-color: var(--cyan);
+  cursor: pointer;
+}
+
+.send-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.send-btn {
+  padding: 10px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.1s;
+}
+
+.send-btn:hover {
+  opacity: 0.92;
+}
+
+.send-btn:active {
+  transform: scale(0.99);
+}
+
+.send-btn.gemini {
+  background: linear-gradient(135deg, #4f46e5, #06b6d4);
+}
+
+.send-btn.chatgpt {
+  background: linear-gradient(135deg, #10b981, #059669);
+}
+
+.send-btn.claude {
+  background: linear-gradient(135deg, #d97757, #b45309);
+}
+
+.send-btn.aistudio {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+}
+
+.send-btn.perplexity {
+  background: linear-gradient(135deg, #0d9488, #0f766e);
+}
+
+.send-btn.grok {
+  background: linear-gradient(135deg, #334155, #1e293b);
+  border-color: #475569;
+}
+
+.send-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.4;
+}

@@ -12,7 +12,7 @@
       <img src="../assets/icons/icon48.png" alt="Img2AIChat logo" width="24" height="24" />
       <h1>Img2AIChat</h1>
     </div>
-    <span id="ext-version" class="version">v1.0.1</span>
+    <span id="ext-version" class="version">v1.1.0</span>
   </header>
 
   <main class="actions">
@@ -21,7 +21,15 @@
         <span class="btn-title">Capture Visible Area</span>
         <span class="btn-desc">Quickly capture the current viewport</span>
       </span>
-      <kbd class="shortcut">Alt+Shift+S</kbd>
+      <kbd class="shortcut" data-command="capture-visible">Alt+Shift+S</kbd>
+    </button>
+
+    <button id="btn-area" type="button" class="action-btn secondary">
+      <span class="btn-main">
+        <span class="btn-title">Capture Selected Area</span>
+        <span class="btn-desc">Drag to select any region on the page</span>
+      </span>
+      <kbd class="shortcut" data-command="capture-area">Alt+Shift+X</kbd>
     </button>
 
     <button id="btn-fullpage" type="button" class="action-btn secondary">
@@ -29,12 +37,16 @@
         <span class="btn-title">Capture Full Page</span>
         <span class="btn-desc">Auto-scroll and stitch the entire page</span>
       </span>
-      <kbd class="shortcut">Alt+Shift+F</kbd>
+      <kbd class="shortcut" data-command="capture-fullpage">Alt+Shift+F</kbd>
     </button>
 
     <div id="status-box" class="status hidden" role="status" aria-live="polite"></div>
     <div id="error-box" class="error hidden" role="alert"></div>
   </main>
+
+  <footer class="footer">
+    <button id="btn-shortcuts" type="button" class="shortcuts-link">Customize shortcuts</button>
+  </footer>
 
   <script src="popup.js"></script>
 </body>

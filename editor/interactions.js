@@ -1,10 +1,12 @@
 import {
   HANDLE_RADIUS,
+  MAX_SLICES,
   MIN_CREATE_SIZE,
   MIN_CROP_SIZE,
   clampRect,
   dom,
   pushHistory,
+  showToast,
   sourceCanvas,
   state,
 } from './state.js';
@@ -22,6 +24,80 @@ const HANDLE_CURSORS = {
 };
 
 let dragState = null;
+let activeTextInput = null;
+
+function getNextCalloutNumber() {
+  return (
+    state.annotations.reduce(
+      (max, ann) => (ann.type === 'callout' ? Math.max(max, Number(ann.number) || 0) : max),
+      0
+    ) + 1
+  );
+}
+
+function openInlineTextInput(pt, onSidebarUpdate) {
+  if (activeTextInput) {
+    activeTextInput.remove();
+    activeTextInput = null;
+  }
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'canvas-text-input';
+  input.placeholder = 'Type label...';
+  const maxLeft = Math.max(4, dom.editorCanvas.width - 140);
+  const maxTop = Math.max(4, dom.editorCanvas.height - 32);
+  input.style.left = `${Math.min(maxLeft, Math.max(4, Math.round(pt.displayX)))}px`;
+  input.style.top = `${Math.min(maxTop, Math.max(4, Math.round(pt.displayY)))}px`;
+
+  let settled = false;
+  const commit = () => {
+    if (settled) return;
+    settled = true;
+    const text = input.value.trim();
+    if (activeTextInput === input) {
+      activeTextInput = null;
+    }
+    input.remove();
+    if (!text) return;
+
+    pushHistory();
+    state.annotations.push({
+      id: state.nextAnnotationId++,
+      type: 'text',
+      x: Math.round(pt.nativeX),
+      y: Math.round(pt.nativeY),
+      text,
+    });
+    state.annotationsVersion += 1;
+    render();
+    onSidebarUpdate();
+  };
+
+  const cancel = () => {
+    if (settled) return;
+    settled = true;
+    if (activeTextInput === input) {
+      activeTextInput = null;
+    }
+    input.remove();
+  };
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commit();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      cancel();
+    }
+  });
+  input.addEventListener('blur', commit);
+
+  activeTextInput = input;
+  dom.canvasWrapper.appendChild(input);
+  requestAnimationFrame(() => input.focus());
+}
 
 function getPointerCoords(e) {
   const rect = dom.editorCanvas.getBoundingClientRect();
@@ -53,6 +129,7 @@ function hitTestHandle(displayX, displayY, crop) {
 function hitTestCrop(nativeX, nativeY) {
   for (let i = state.crops.length - 1; i >= 0; i--) {
     const c = state.crops[i];
+    if (c.kind === 'image') continue;
     if (nativeX >= c.x && nativeX <= c.x + c.w && nativeY >= c.y && nativeY <= c.y + c.h) {
       return i;
     }
@@ -60,14 +137,23 @@ function hitTestCrop(nativeX, nativeY) {
   return -1;
 }
 
-function updateHoverCursor(pt) {
-  if (state.activeTool !== 'crop') {
+function updateHoverCursor(pt, altKey = false) {
+  if (state.activeTool === 'text') {
+    dom.editorCanvas.style.cursor = 'text';
+    return;
+  }
+  if (state.activeTool === 'callout') {
+    dom.editorCanvas.style.cursor = 'pointer';
+    return;
+  }
+  if (state.activeTool !== 'crop' || state.forceCreateCrop || altKey) {
     dom.editorCanvas.style.cursor = 'crosshair';
     return;
   }
 
-  if (state.activeCropIndex >= 0 && state.crops[state.activeCropIndex]) {
-    const handle = hitTestHandle(pt.displayX, pt.displayY, state.crops[state.activeCropIndex]);
+  const activeItem = state.activeCropIndex >= 0 ? state.crops[state.activeCropIndex] : null;
+  if (activeItem && activeItem.kind !== 'image') {
+    const handle = hitTestHandle(pt.displayX, pt.displayY, activeItem);
     if (handle) {
       dom.editorCanvas.style.cursor = HANDLE_CURSORS[handle] || 'pointer';
       return;
@@ -87,8 +173,35 @@ export function initInteractions({ onSidebarUpdate, onActiveSliceChange }) {
     if (!sourceCanvas.width || e.button !== 0) return;
     const pt = getPointerCoords(e);
 
+    if (state.activeTool === 'callout') {
+      pushHistory();
+      state.annotations.push({
+        id: state.nextAnnotationId++,
+        type: 'callout',
+        x: Math.round(pt.nativeX),
+        y: Math.round(pt.nativeY),
+        number: getNextCalloutNumber(),
+      });
+      state.annotationsVersion += 1;
+      render();
+      onSidebarUpdate();
+      return;
+    }
+
+    if (state.activeTool === 'text') {
+      openInlineTextInput(pt, onSidebarUpdate);
+      return;
+    }
+
     if (state.activeTool !== 'crop') {
-      dragState = {
+      if (state.crops.length >= MAX_SLICES) {
+      state.forceCreateCrop = false;
+      showToast(`Maximum ${MAX_SLICES} slices reached. Delete a slice to add more.`);
+      onSidebarUpdate();
+      return;
+    }
+
+    dragState = {
         mode: 'annotate',
         tool: state.activeTool,
         startNativeX: pt.nativeX,
@@ -99,35 +212,60 @@ export function initInteractions({ onSidebarUpdate, onActiveSliceChange }) {
       return;
     }
 
-    if (state.activeCropIndex >= 0 && state.crops[state.activeCropIndex]) {
-      const handle = hitTestHandle(pt.displayX, pt.displayY, state.crops[state.activeCropIndex]);
-      if (handle) {
-        dragState = {
-          mode: 'resize',
-          handle,
-          index: state.activeCropIndex,
+    const shouldForceCreate = state.forceCreateCrop || e.altKey;
+    if (!shouldForceCreate) {
+      const activeItem = state.activeCropIndex >= 0 ? state.crops[state.activeCropIndex] : null;
+      if (activeItem && activeItem.kind !== 'image') {
+        const handle = hitTestHandle(pt.displayX, pt.displayY, activeItem);
+        if (handle) {
+          if (state.crops.length >= MAX_SLICES) {
+      state.forceCreateCrop = false;
+      showToast(`Maximum ${MAX_SLICES} slices reached. Delete a slice to add more.`);
+      onSidebarUpdate();
+      return;
+    }
+
+    dragState = {
+            mode: 'resize',
+            handle,
+            index: state.activeCropIndex,
+            startNativeX: pt.nativeX,
+            startNativeY: pt.nativeY,
+            orig: { ...activeItem },
+            historySaved: false,
+          };
+          return;
+        }
+      }
+
+      const hitIdx = hitTestCrop(pt.nativeX, pt.nativeY);
+      if (hitIdx >= 0) {
+        state.activeCropIndex = hitIdx;
+        if (state.crops.length >= MAX_SLICES) {
+      state.forceCreateCrop = false;
+      showToast(`Maximum ${MAX_SLICES} slices reached. Delete a slice to add more.`);
+      onSidebarUpdate();
+      return;
+    }
+
+    dragState = {
+          mode: 'move',
+          index: hitIdx,
           startNativeX: pt.nativeX,
           startNativeY: pt.nativeY,
-          orig: { ...state.crops[state.activeCropIndex] },
+          orig: { ...state.crops[hitIdx] },
           historySaved: false,
         };
+        render();
+        onActiveSliceChange();
         return;
       }
     }
 
-    const hitIdx = hitTestCrop(pt.nativeX, pt.nativeY);
-    if (hitIdx >= 0) {
-      state.activeCropIndex = hitIdx;
-      dragState = {
-        mode: 'move',
-        index: hitIdx,
-        startNativeX: pt.nativeX,
-        startNativeY: pt.nativeY,
-        orig: { ...state.crops[hitIdx] },
-        historySaved: false,
-      };
-      render();
-      onActiveSliceChange();
+    if (state.crops.length >= MAX_SLICES) {
+      state.forceCreateCrop = false;
+      showToast(`Maximum ${MAX_SLICES} slices reached. Delete a slice to add more.`);
+      onSidebarUpdate();
       return;
     }
 
@@ -145,7 +283,7 @@ export function initInteractions({ onSidebarUpdate, onActiveSliceChange }) {
 
     if (!dragState) {
       if (e.target === dom.editorCanvas) {
-        updateHoverCursor(pt);
+        updateHoverCursor(pt, e.altKey);
       }
       return;
     }
@@ -271,11 +409,16 @@ export function initInteractions({ onSidebarUpdate, onActiveSliceChange }) {
     }
 
     if (current.mode === 'create') {
+      state.forceCreateCrop = false;
       const r = current.currentRect;
       if (r.w >= MIN_CREATE_SIZE && r.h >= MIN_CREATE_SIZE) {
-        pushHistory();
-        state.crops.push(clampRect({ id: state.nextCropId++, ...r }));
-        state.activeCropIndex = state.crops.length - 1;
+        if (state.crops.length >= MAX_SLICES) {
+          showToast(`Maximum ${MAX_SLICES} slices reached. Delete a slice to add more.`);
+        } else {
+          pushHistory();
+          state.crops.push(clampRect({ id: state.nextCropId++, kind: 'crop', ...r }));
+          state.activeCropIndex = state.crops.length - 1;
+        }
       }
       render();
       onSidebarUpdate();
@@ -284,6 +427,14 @@ export function initInteractions({ onSidebarUpdate, onActiveSliceChange }) {
 
     render();
     if (current.historySaved) {
+      onSidebarUpdate();
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.forceCreateCrop) {
+      state.forceCreateCrop = false;
+      dom.editorCanvas.style.cursor = 'crosshair';
       onSidebarUpdate();
     }
   });

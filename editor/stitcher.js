@@ -23,6 +23,7 @@ export function loadImage(src) {
 function resetEditorForNewImage() {
   state.crops = [];
   state.activeCropIndex = -1;
+  state.forceCreateCrop = false;
   state.selectedCropIds.clear();
   state.annotations = [];
   state.annotationsVersion += 1;
@@ -30,7 +31,10 @@ function resetEditorForNewImage() {
   clearHistory();
 }
 
-export async function loadImageFileIntoCanvas(fileOrBlob, { applyDefaultZoom, renderSidebar }) {
+export async function loadImageFileIntoCanvas(
+  fileOrBlob,
+  { applyDefaultZoom, renderSidebar, onSourceContextChange }
+) {
   const dataUrl = await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
@@ -44,13 +48,16 @@ export async function loadImageFileIntoCanvas(fileOrBlob, { applyDefaultZoom, re
   sourceCtx.clearRect(0, 0, sourceCanvas.width, sourceCanvas.height);
   sourceCtx.drawImage(img, 0, 0);
 
+  state.sourceContext = { title: '', url: '' };
+  onSourceContextChange?.();
+
   resetEditorForNewImage();
   showCanvasState();
   applyDefaultZoom();
   renderSidebar();
 }
 
-export async function loadCaptureIntoCanvas({ applyDefaultZoom }) {
+export async function loadCaptureIntoCanvas({ applyDefaultZoom, onSourceContextChange }) {
   try {
     const params = new URLSearchParams(window.location.search);
     const id = params.get('id');
@@ -73,11 +80,36 @@ export async function loadCaptureIntoCanvas({ applyDefaultZoom }) {
 
     await chrome.storage.local.remove(resolvedKey);
 
+    state.sourceContext = {
+      title: capture.sourceTitle || '',
+      url: capture.sourceUrl || '',
+    };
+    onSourceContextChange?.();
+
     if (capture.mode === 'single' && capture.dataUrl) {
       const img = await loadImage(capture.dataUrl);
       sourceCanvas.width = img.naturalWidth;
       sourceCanvas.height = img.naturalHeight;
       sourceCtx.drawImage(img, 0, 0);
+      resetEditorForNewImage();
+      showCanvasState();
+      applyDefaultZoom();
+      return;
+    }
+
+    if (capture.mode === 'region' && capture.dataUrl && capture.region) {
+      const img = await loadImage(capture.dataUrl);
+      const scaleX = capture.viewportWidth ? img.naturalWidth / capture.viewportWidth : 1;
+      const scaleY = capture.viewportHeight ? img.naturalHeight / capture.viewportHeight : scaleX;
+      const sx = Math.max(0, Math.min(img.naturalWidth - 1, Math.round(capture.region.x * scaleX)));
+      const sy = Math.max(0, Math.min(img.naturalHeight - 1, Math.round(capture.region.y * scaleY)));
+      const sw = Math.max(1, Math.min(img.naturalWidth - sx, Math.round(capture.region.width * scaleX)));
+      const sh = Math.max(1, Math.min(img.naturalHeight - sy, Math.round(capture.region.height * scaleY)));
+
+      sourceCanvas.width = sw;
+      sourceCanvas.height = sh;
+      sourceCtx.clearRect(0, 0, sw, sh);
+      sourceCtx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
       resetEditorForNewImage();
       showCanvasState();
       applyDefaultZoom();

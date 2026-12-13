@@ -8,8 +8,25 @@ import {
   showTabErrorToast,
 } from './constants.js';
 import { captureFullPage } from './capture-fullpage.js';
+import { captureArea } from './capture-area.js';
+import { handleContextMenuClick, registerContextMenus } from './context-menu.js';
 import { handleAttachInMainWorld } from './main-world-attach.js';
 import { handlePeekPendingPaste, handleSendToAI } from './ai-sender.js';
+
+const activeCaptureTabs = new Set();
+
+async function runExclusiveCapture(tab, fn) {
+  if (!tab?.id || activeCaptureTabs.has(tab.id)) {
+    return false;
+  }
+  activeCaptureTabs.add(tab.id);
+  try {
+    await fn(tab);
+    return true;
+  } finally {
+    activeCaptureTabs.delete(tab.id);
+  }
+}
 
 async function captureVisible(tab) {
   if (!tab || !isCapturableUrl(tab.url)) {
@@ -32,13 +49,29 @@ async function captureVisible(tab) {
   await openEditorTab(captureId);
 }
 
+chrome.runtime.onInstalled.addListener(() => {
+  registerContextMenus();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  registerContextMenus();
+});
+
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  handleContextMenuClick(info, tab).catch((err) => {
+    console.error('[Img2AIChat] Context menu error:', err);
+  });
+});
+
 chrome.commands.onCommand.addListener(async (command) => {
   try {
     const tab = await getActiveTab();
     if (command === 'capture-visible') {
       await captureVisible(tab);
+    } else if (command === 'capture-area') {
+      await runExclusiveCapture(tab, captureArea);
     } else if (command === 'capture-fullpage') {
-      await captureFullPage(tab);
+      await runExclusiveCapture(tab, captureFullPage);
     }
   } catch (err) {
     console.error('[Img2AIChat] Command error:', err);
@@ -55,6 +88,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: true });
           break;
         }
+        case 'CAPTURE_AREA': {
+          const tab = await getActiveTab();
+          if (!tab || !isCapturableUrl(tab.url)) {
+            throw new Error(
+              'Cannot capture browser system pages (chrome://, Chrome Web Store, etc.). Please open a regular webpage.'
+            );
+          }
+          if (activeCaptureTabs.has(tab.id)) {
+            throw new Error('A capture is already in progress on this tab.');
+          }
+          sendResponse({ ok: true });
+          runExclusiveCapture(tab, captureArea).catch((err) => {
+            console.error('[Img2AIChat] Area capture error:', err);
+            showTabErrorToast(
+              tab.id,
+              `Img2AIChat: Area capture failed (${err?.message || 'Unknown error'}).`
+            );
+          });
+          break;
+        }
         case 'CAPTURE_FULLPAGE': {
           const tab = await getActiveTab();
           if (!tab || !isCapturableUrl(tab.url)) {
@@ -62,8 +115,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               'Cannot capture browser system pages (chrome://, Chrome Web Store, etc.). Please open a regular webpage.'
             );
           }
+          if (activeCaptureTabs.has(tab.id)) {
+            throw new Error('A capture is already in progress on this tab.');
+          }
           sendResponse({ ok: true });
-          captureFullPage(tab).catch((err) => {
+          runExclusiveCapture(tab, captureFullPage).catch((err) => {
             console.error('[Img2AIChat] Fullpage capture error:', err);
             showTabErrorToast(
               tab.id,

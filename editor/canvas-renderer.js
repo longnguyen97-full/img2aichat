@@ -47,6 +47,69 @@ function drawArrow(targetCtx, x1, y1, x2, y2, lineWidth) {
   targetCtx.restore();
 }
 
+function drawCallout(targetCtx, x, y, number, refWidth) {
+  const radius = Math.max(14, Math.round(refWidth / 72));
+  const strokeW = Math.max(2, Math.round(radius * 0.16));
+  const fontSize = Math.max(13, Math.round(radius * 1.15));
+
+  targetCtx.save();
+  targetCtx.shadowColor = 'rgba(2, 6, 23, 0.45)';
+  targetCtx.shadowBlur = Math.max(4, Math.round(radius * 0.35));
+  targetCtx.shadowOffsetY = 2;
+
+  targetCtx.beginPath();
+  targetCtx.arc(x, y, radius, 0, Math.PI * 2);
+  targetCtx.fillStyle = '#ef4444';
+  targetCtx.fill();
+
+  targetCtx.shadowColor = 'transparent';
+  targetCtx.lineWidth = strokeW;
+  targetCtx.strokeStyle = '#ffffff';
+  targetCtx.stroke();
+
+  targetCtx.fillStyle = '#ffffff';
+  targetCtx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  targetCtx.textAlign = 'center';
+  targetCtx.textBaseline = 'middle';
+  targetCtx.fillText(String(number), x, y + 1);
+  targetCtx.restore();
+}
+
+function drawTextAnnotation(targetCtx, x, y, text, refWidth) {
+  const content = String(text || '').trim();
+  if (!content) return;
+
+  const fontSize = Math.max(16, Math.round(refWidth / 54));
+  const padX = Math.max(8, Math.round(fontSize * 0.5));
+  const padY = Math.max(5, Math.round(fontSize * 0.32));
+  const lineHeight = Math.round(fontSize * 1.25);
+  const borderW = Math.max(2, Math.round(refWidth / 500));
+  const radius = Math.max(6, Math.round(fontSize * 0.35));
+  const lines = content.split(/\r?\n/);
+
+  targetCtx.save();
+  targetCtx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  const maxTextW = Math.max(...lines.map((line) => targetCtx.measureText(line).width));
+  const boxW = Math.round(maxTextW + padX * 2);
+  const boxH = Math.round(lines.length * lineHeight + padY * 2);
+
+  targetCtx.beginPath();
+  targetCtx.roundRect(x, y, boxW, boxH, radius);
+  targetCtx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+  targetCtx.fill();
+  targetCtx.lineWidth = borderW;
+  targetCtx.strokeStyle = '#ef4444';
+  targetCtx.stroke();
+
+  targetCtx.fillStyle = '#ffffff';
+  targetCtx.textAlign = 'left';
+  targetCtx.textBaseline = 'top';
+  lines.forEach((line, idx) => {
+    targetCtx.fillText(line, x + padX, y + padY + idx * lineHeight);
+  });
+  targetCtx.restore();
+}
+
 function applyPixelateBlur(targetCtx, baseCanvas, ann) {
   const x = Math.max(0, Math.round(ann.x));
   const y = Math.max(0, Math.round(ann.y));
@@ -99,6 +162,10 @@ export function getCompositedCanvas() {
     } else if (ann.type === 'arrow') {
       const lw = Math.max(3, Math.round(sourceCanvas.width / 380));
       drawArrow(compositedCtx, ann.x1, ann.y1, ann.x2, ann.y2, lw);
+    } else if (ann.type === 'callout') {
+      drawCallout(compositedCtx, ann.x, ann.y, ann.number, sourceCanvas.width);
+    } else if (ann.type === 'text') {
+      drawTextAnnotation(compositedCtx, ann.x, ann.y, ann.text, sourceCanvas.width);
     }
   }
 
@@ -165,7 +232,8 @@ export function render(preview = null) {
   ctx.drawImage(base, 0, 0, cw, ch);
 
   const previewCropRect = preview?.kind === 'crop' ? preview.rect : null;
-  if (state.crops.length > 0 || previewCropRect) {
+  const hasCanvasCrops = state.crops.some((c) => c.kind !== 'image');
+  if (hasCanvasCrops || previewCropRect) {
     ctx.save();
     ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
     ctx.fillRect(0, 0, cw, ch);
@@ -179,12 +247,15 @@ export function render(preview = null) {
       ctx.drawImage(base, rect.x, rect.y, rect.w, rect.h, dx, dy, dw, dh);
     };
 
-    state.crops.forEach(drawClearBox);
+    state.crops.forEach((crop) => {
+      if (crop.kind !== 'image') drawClearBox(crop);
+    });
     if (previewCropRect) drawClearBox(previewCropRect);
     ctx.restore();
   }
 
   state.crops.forEach((crop, idx) => {
+    if (crop.kind === 'image') return;
     const isActive = idx === state.activeCropIndex;
     const dx = crop.x * scale;
     const dy = crop.y * scale;
@@ -270,6 +341,17 @@ export function scheduleRender(preview = null) {
 }
 
 export function getCropCanvas(crop, maxWidth = 0) {
+  if (crop.kind === 'image' && crop.imageEl) {
+    const scale = maxWidth > 0 && crop.w > maxWidth ? maxWidth / crop.w : 1;
+    const outW = Math.max(1, Math.round(crop.w * scale));
+    const outH = Math.max(1, Math.round(crop.h * scale));
+    const c = document.createElement('canvas');
+    c.width = outW;
+    c.height = outH;
+    c.getContext('2d').drawImage(crop.imageEl, 0, 0, crop.w, crop.h, 0, 0, outW, outH);
+    return c;
+  }
+
   const base = getCompositedCanvas();
   const scale = maxWidth > 0 && crop.w > maxWidth ? maxWidth / crop.w : 1;
   const outW = Math.max(1, Math.round(crop.w * scale));

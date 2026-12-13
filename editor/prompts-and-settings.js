@@ -1,5 +1,7 @@
-import { AI_TARGETS } from '../shared/ai-targets.js';
-import { dom, showToast, state } from './state.js';
+import { AI_TARGETS, AI_TARGETS_BY_ID } from '../shared/ai-targets.js';
+import { dom, showToast, sourceCanvas, state } from './state.js';
+import { canvasToBlob, exportCanvasToDataUrl, getExportCanvas } from './canvas-renderer.js';
+import { getSelectedCrops } from './sidebar.js';
 
 const CUSTOM_PROMPTS_KEY = 'img2aichat_custom_prompts';
 const SETTINGS_KEY = 'img2aichat_settings';
@@ -66,6 +68,93 @@ export function renderSendButtons(onSend) {
   }
 }
 
+export function updatePageContextUI() {
+  const url = state.sourceContext?.url || '';
+  if (!url) {
+    dom.pageContextRow.classList.add('hidden');
+    dom.pageContextPreview.textContent = '';
+    dom.pageContextRow.title = '';
+    return;
+  }
+
+  let compactUrl = url;
+  try {
+    const parsed = new URL(url);
+    compactUrl = `${parsed.hostname}${parsed.pathname === '/' ? '' : parsed.pathname}`;
+  } catch {
+    // Use raw URL
+  }
+
+  dom.pageContextRow.classList.remove('hidden');
+  dom.pageContextPreview.textContent = compactUrl;
+  dom.pageContextRow.title = state.sourceContext.title
+    ? `${state.sourceContext.title}\n${url}`
+    : url;
+}
+
+export function buildFinalPrompt() {
+  const basePrompt = dom.promptInput.value.trim();
+  const url = state.sourceContext?.url || '';
+  if (!state.settings.includePageContext || !url) {
+    return basePrompt;
+  }
+
+  const lines = [];
+  if (state.sourceContext.title) {
+    lines.push(`Page: ${state.sourceContext.title}`);
+  }
+  lines.push(`URL: ${url}`);
+  const contextBlock = lines.join('\n');
+
+  return basePrompt ? `${basePrompt}\n\n${contextBlock}` : contextBlock;
+}
+
+export async function sendToAI(target) {
+  if (!sourceCanvas.width && state.crops.length === 0) {
+    showToast('No image to send.');
+    return;
+  }
+
+  const maxW = state.settings.maxWidth || 0;
+  const format = state.settings.format || 'png';
+  const selected = getSelectedCrops();
+
+  const exportTargets =
+    selected.length > 0
+      ? selected.map((c) => getExportCanvas(c, maxW))
+      : state.crops.length > 0
+      ? state.crops.map((c) => getExportCanvas(c, maxW))
+      : [getExportCanvas(null, maxW)];
+
+  const images = exportTargets.map((c) => exportCanvasToDataUrl(c, format));
+  const prompt = buildFinalPrompt();
+
+  try {
+    const firstBlob = await canvasToBlob(exportTargets[0], 'image/png');
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': firstBlob })]);
+  } catch {
+    // Non-fatal fallback
+  }
+
+  try {
+    const res = await chrome.runtime.sendMessage({
+      type: 'SEND_TO_AI',
+      target,
+      images,
+      prompt,
+      alwaysNewTab: state.settings.alwaysNewTab,
+    });
+    if (res?.ok) {
+      const label = AI_TARGETS_BY_ID[target]?.displayLabel || target;
+      showToast(`Opening ${label} and attaching ${images.length} image(s)...`);
+    } else {
+      showToast(res?.error || 'Failed to send to AI.');
+    }
+  } catch (err) {
+    showToast('Error sending to AI: ' + (err?.message || 'Unknown error'));
+  }
+}
+
 async function saveSettings() {
   try {
     await chrome.storage.sync.set({ [SETTINGS_KEY]: state.settings });
@@ -91,6 +180,7 @@ export async function initPromptsAndSettings() {
         state.settings.maxWidth = Number(s.maxWidth);
       }
       state.settings.alwaysNewTab = Boolean(s.alwaysNewTab);
+      state.settings.includePageContext = Boolean(s.includePageContext);
     }
   } catch {
     // Use defaults
@@ -99,6 +189,7 @@ export async function initPromptsAndSettings() {
   dom.formatSelect.value = state.settings.format;
   dom.maxWidthSelect.value = String(state.settings.maxWidth);
   dom.alwaysNewTabCheck.checked = state.settings.alwaysNewTab;
+  dom.includePageContextCheck.checked = state.settings.includePageContext;
 
   dom.formatSelect.addEventListener('change', () => {
     state.settings.format = dom.formatSelect.value;
@@ -112,6 +203,11 @@ export async function initPromptsAndSettings() {
 
   dom.alwaysNewTabCheck.addEventListener('change', () => {
     state.settings.alwaysNewTab = dom.alwaysNewTabCheck.checked;
+    saveSettings();
+  });
+
+  dom.includePageContextCheck.addEventListener('change', () => {
+    state.settings.includePageContext = dom.includePageContextCheck.checked;
     saveSettings();
   });
 
@@ -132,7 +228,7 @@ export async function initPromptsAndSettings() {
   });
 
   dom.btnCopyPrompt.addEventListener('click', async () => {
-    const text = dom.promptInput.value.trim();
+    const text = buildFinalPrompt();
     if (!text) return;
     await navigator.clipboard.writeText(text);
     showToast('Prompt copied to Clipboard');

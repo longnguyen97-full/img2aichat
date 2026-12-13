@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Img2AIChat — Crop &amp; Send to AI</title>
   <link rel="stylesheet" href="editor.css" />
+  <link rel="stylesheet" href="filmstrip.css" />
+  <link rel="stylesheet" href="panels.css" />
 </head>
 <body>
   <header class="topbar">
@@ -22,6 +24,8 @@
         <button type="button" class="tool-btn" data-tool="blur" title="Blur sensitive info">Blur</button>
         <button type="button" class="tool-btn" data-tool="rect" title="Draw red highlight box">Box</button>
         <button type="button" class="tool-btn" data-tool="arrow" title="Draw red arrow">Arrow</button>
+        <button type="button" class="tool-btn" data-tool="callout" title="Place numbered callout badge (1, 2, 3...)">1·2·3</button>
+        <button type="button" class="tool-btn" data-tool="text" title="Add text label">Text</button>
       </div>
       <span class="toolbar-sep" aria-hidden="true"></span>
       <button type="button" class="tool-btn" data-slice="2">Slice 2x</button>
@@ -43,75 +47,86 @@
       <button id="btn-zoom-fit" type="button" class="tool-btn active">Fit</button>
       <button id="btn-zoom-width" type="button" class="tool-btn">Fit Width</button>
       <button id="btn-zoom-100" type="button" class="tool-btn">100%</button>
+      <span class="toolbar-sep" aria-hidden="true"></span>
+      <button id="btn-toggle-sidebar" type="button" class="tool-btn active" title="Show or hide AI panel" aria-pressed="true">Panel</button>
     </div>
   </header>
 
-  <main class="workspace">
-    <section id="canvas-stage" class="canvas-stage">
-      <div id="empty-state" class="empty-state hidden">
-        <h2>No screenshot yet</h2>
-        <p>Click the Img2AIChat icon or press <kbd>Alt+Shift+S</kbd> to capture a page, or upload a PNG/JPG from your computer.</p>
-        <label class="upload-btn">
-          Choose Local Image
-          <input id="file-fallback" type="file" accept="image/*" hidden />
-        </label>
-      </div>
-      <div id="canvas-wrapper" class="canvas-wrapper hidden">
-        <canvas id="editor-canvas"></canvas>
-      </div>
-    </section>
-
-    <aside class="sidebar">
-      <section class="panel">
-        <div class="panel-header">
-          <h2>Slices (<span id="crop-count">0</span>)</h2>
-          <span class="hint-text">Drag on image to crop</span>
-        </div>
-
-        <div id="sequential-bar" class="sequential-bar hidden">
-          <div class="seq-status">
-            <span id="seq-counter">Slice 1 / 1</span>
-            <span class="seq-shortcuts">Keys: <kbd>[</kbd> <kbd>C</kbd> <kbd>]</kbd> <kbd>1-9</kbd></span>
-          </div>
-          <div class="seq-controls">
-            <button id="btn-prev-slice" type="button" class="seq-btn" title="Previous slice ([)">← Prev</button>
-            <button id="btn-copy-next" type="button" class="seq-btn primary" title="Copy current slice &amp; advance (C)">Copy &amp; Next</button>
-            <button id="btn-next-slice" type="button" class="seq-btn" title="Next slice (])">Next →</button>
-          </div>
-        </div>
-
-        <div id="bulk-bar" class="bulk-bar hidden">
-          <label class="bulk-select-all">
-            <input id="select-all-crops" type="checkbox" />
-            <span id="bulk-select-label">Select all</span>
+  <main id="workspace" class="workspace">
+    <div class="stage-column">
+      <section id="canvas-stage" class="canvas-stage">
+        <div id="empty-state" class="empty-state hidden">
+          <h2>No screenshot yet</h2>
+          <p>Click the Img2AIChat icon or press <kbd>Alt+Shift+S</kbd> to capture a page, or upload a PNG/JPG from your computer.</p>
+          <label class="upload-btn">
+            Choose Local Image
+            <input id="file-fallback" type="file" accept="image/*" hidden />
           </label>
-          <div class="bulk-actions">
-            <button id="btn-bulk-copy" type="button" class="mini-btn" disabled>Copy</button>
-            <button id="btn-bulk-download" type="button" class="mini-btn" disabled>Download</button>
-            <button id="btn-bulk-delete" type="button" class="mini-btn danger" disabled>Delete</button>
-          </div>
         </div>
-
-        <div id="crop-list" class="crop-list">
-          <p class="empty-crops">No slices yet. Drag on the image to crop, pick Slice 2x/3x/4x or AI Smart Slice, or send the full image.</p>
+        <div id="canvas-wrapper" class="canvas-wrapper hidden">
+          <canvas id="editor-canvas"></canvas>
         </div>
       </section>
 
-      <section class="panel">
+      <section id="filmstrip" class="filmstrip hidden" aria-label="Image slices filmstrip">
+        <div class="filmstrip-header">
+          <div class="filmstrip-title-group">
+            <button id="btn-toggle-filmstrip" type="button" class="mini-btn filmstrip-toggle-btn" title="Collapse or expand filmstrip" aria-expanded="true">▾</button>
+            <h2>Slices (<span id="crop-count">0</span>)</h2>
+            <button id="btn-clear-slices" type="button" class="mini-btn danger" title="Clear all slices (keeps annotations)">Clear</button>
+          </div>
+
+          <div id="sequential-bar" class="sequential-bar hidden">
+            <span id="seq-counter">Slice 1 / 1</span>
+            <div class="seq-controls">
+              <button id="btn-prev-slice" type="button" class="seq-btn" title="Previous slice ([)">←</button>
+              <button id="btn-copy-next" type="button" class="seq-btn primary" title="Copy current slice &amp; advance (C)">Copy &amp; Next</button>
+              <button id="btn-next-slice" type="button" class="seq-btn" title="Next slice (])">→</button>
+            </div>
+            <span class="seq-shortcuts" title="Keyboard shortcuts: [ previous, C copy &amp; next, ] next, 1-9 select slice"><kbd>[</kbd> <kbd>C</kbd> <kbd>]</kbd> <kbd>1-9</kbd></span>
+          </div>
+
+          <div id="bulk-bar" class="bulk-bar hidden">
+            <label class="bulk-select-all">
+              <input id="select-all-crops" type="checkbox" />
+              <span id="bulk-select-label">Select all</span>
+            </label>
+            <div class="bulk-actions">
+              <button id="btn-bulk-copy" type="button" class="mini-btn" disabled>Copy</button>
+              <button id="btn-bulk-download" type="button" class="mini-btn" disabled>Download</button>
+              <button id="btn-bulk-delete" type="button" class="mini-btn danger" disabled>Delete</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="crop-list" class="crop-list filmstrip-track"></div>
+      </section>
+    </div>
+
+    <aside class="sidebar">
+      <section class="panel prompt-panel">
         <div class="panel-header">
           <h2>Prompt Presets (Optional)</h2>
           <div class="prompt-mini-actions">
-            <button id="btn-save-prompt" type="button" class="mini-btn" title="Save current prompt as a preset">+ Save</button>
+            <button id="btn-save-prompt" type="button" class="mini-btn" title="Save current prompt as a preset">Save</button>
             <button id="btn-copy-prompt" type="button" class="mini-btn">Copy</button>
             <button id="btn-clear-prompt" type="button" class="mini-btn">Clear</button>
           </div>
         </div>
         <div id="preset-chips" class="preset-chips"></div>
         <textarea id="prompt-input" rows="3" placeholder="Type or select a prompt to attach when sending to AI..."></textarea>
+        <label id="page-context-row" class="page-context-row hidden" title="Append source page title and URL to the prompt">
+          <input id="include-page-context" type="checkbox" />
+          <span class="page-context-label">Include page URL</span>
+          <span id="page-context-preview" class="page-context-preview"></span>
+        </label>
       </section>
 
       <section class="send-panel">
-        <span class="send-title">Send to AI Chat</span>
+        <div class="send-header">
+          <span class="send-title">Send to AI Chat</span>
+          <span id="send-scope-badge" class="send-scope-badge">Full image</span>
+        </div>
         <div class="send-options">
           <label class="send-opt" title="Image format when sending or downloading">
             <span>Format</span>

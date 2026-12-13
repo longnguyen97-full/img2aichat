@@ -1,16 +1,19 @@
-import { dom, pushHistory, showToast, sourceCanvas, state } from './state.js';
+import { MAX_SLICES, dom, pushHistory, showToast, state } from './state.js';
 import {
   canvasToBlob,
   exportCanvasToDataUrl,
-  getCompositedCanvas,
   getCropCanvas,
   render,
 } from './canvas-renderer.js';
+import { addExternalImageFiles } from './external-images.js';
 
 const thumbCache = new Map();
-const THUMB_MAX_WIDTH = 160;
+const THUMB_MAX_WIDTH = 320;
 
 function getThumbKey(crop) {
+  if (crop.kind === 'image') {
+    return `${crop.id}:image`;
+  }
   return `${crop.id}:${crop.x},${crop.y},${crop.w},${crop.h}:${state.annotationsVersion}`;
 }
 
@@ -20,19 +23,38 @@ function getThumbnailDataUrl(crop) {
     return thumbCache.get(key);
   }
 
-  const base = getCompositedCanvas();
-  const scale = Math.min(1, THUMB_MAX_WIDTH / Math.max(1, crop.w));
-  const w = Math.max(1, Math.round(crop.w * scale));
-  const h = Math.max(1, Math.round(crop.h * scale));
+  let dataUrl;
+  if (crop.kind === 'image') {
+    if (crop.imageEl) {
+      const scale = Math.min(1, THUMB_MAX_WIDTH / Math.max(1, crop.w));
+      const w = Math.max(1, Math.round(crop.w * scale));
+      const h = Math.max(1, Math.round(crop.h * scale));
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      c.getContext('2d').drawImage(crop.imageEl, 0, 0, crop.w, crop.h, 0, 0, w, h);
+      dataUrl = c.toDataURL('image/webp', 0.75);
+      if (!dataUrl.startsWith('data:image/webp')) {
+        dataUrl = c.toDataURL('image/png');
+      }
+    } else {
+      dataUrl = crop.dataUrl;
+    }
+  } else {
+    const base = getCropCanvas(crop, 0);
+    const scale = Math.min(1, THUMB_MAX_WIDTH / Math.max(1, crop.w));
+    const w = Math.max(1, Math.round(crop.w * scale));
+    const h = Math.max(1, Math.round(crop.h * scale));
 
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  c.getContext('2d').drawImage(base, crop.x, crop.y, crop.w, crop.h, 0, 0, w, h);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    c.getContext('2d').drawImage(base, 0, 0, crop.w, crop.h, 0, 0, w, h);
 
-  let dataUrl = c.toDataURL('image/webp', 0.75);
-  if (!dataUrl.startsWith('data:image/webp')) {
-    dataUrl = c.toDataURL('image/png');
+    dataUrl = c.toDataURL('image/webp', 0.75);
+    if (!dataUrl.startsWith('data:image/webp')) {
+      dataUrl = c.toDataURL('image/png');
+    }
   }
   thumbCache.set(key, dataUrl);
   return dataUrl;
@@ -92,7 +114,38 @@ export function getSelectedCrops() {
   return state.crops.filter((c) => state.selectedCropIds.has(c.id));
 }
 
+export function updateSendScopeBadge() {
+  if (!dom.sendScopeBadge) return;
+  const selectedCount = state.selectedCropIds.size;
+  const total = state.crops.length;
+  if (selectedCount > 0) {
+    dom.sendScopeBadge.textContent = `Selected (${selectedCount})`;
+  } else if (total > 0) {
+    dom.sendScopeBadge.textContent = `All ${total} slice${total > 1 ? 's' : ''}`;
+  } else {
+    dom.sendScopeBadge.textContent = 'Full image';
+  }
+}
+
+export function syncFilmstripVisibility() {
+  if (!dom.filmstrip) return;
+  if (state.crops.length === 0) {
+    state.filmstripMinimized = false;
+    dom.filmstrip.classList.add('hidden');
+    dom.filmstrip.classList.remove('minimized');
+    return;
+  }
+
+  dom.filmstrip.classList.remove('hidden');
+  dom.filmstrip.classList.toggle('minimized', state.filmstripMinimized);
+  if (dom.btnToggleFilmstrip) {
+    dom.btnToggleFilmstrip.textContent = state.filmstripMinimized ? '▴' : '▾';
+    dom.btnToggleFilmstrip.setAttribute('aria-expanded', String(!state.filmstripMinimized));
+  }
+}
+
 export function renderBulkBar() {
+  updateSendScopeBadge();
   if (state.crops.length === 0) {
     dom.bulkBar.classList.add('hidden');
     return;
@@ -118,10 +171,10 @@ export function renderBulkBar() {
 export function stitchCropsCanvas(list) {
   if (list.length === 1) return getCropCanvas(list[0], state.settings.maxWidth);
 
-  const base = getCompositedCanvas();
+  const canvases = list.map((item) => getCropCanvas(item, state.settings.maxWidth));
   const gap = 12;
-  const maxW = Math.max(...list.map((c) => c.w));
-  const totalH = list.reduce((sum, c) => sum + c.h, 0) + gap * (list.length - 1);
+  const maxW = Math.max(...canvases.map((c) => c.width));
+  const totalH = canvases.reduce((sum, c) => sum + c.height, 0) + gap * (canvases.length - 1);
 
   const merged = document.createElement('canvas');
   merged.width = maxW;
@@ -131,9 +184,9 @@ export function stitchCropsCanvas(list) {
   mCtx.fillRect(0, 0, maxW, totalH);
 
   let y = 0;
-  for (const crop of list) {
-    mCtx.drawImage(base, crop.x, crop.y, crop.w, crop.h, 0, y, crop.w, crop.h);
-    y += crop.h + gap;
+  for (const canvas of canvases) {
+    mCtx.drawImage(canvas, 0, y);
+    y += canvas.height + gap;
   }
   return merged;
 }
@@ -152,18 +205,23 @@ export function updateActiveSliceUI() {
   cards.forEach((card, idx) => {
     card.classList.toggle('active', idx === state.activeCropIndex);
   });
+  cards[state.activeCropIndex]?.scrollIntoView({
+    behavior: 'smooth',
+    inline: 'nearest',
+    block: 'nearest',
+  });
 }
 
 export function renderSidebar() {
   syncSelectedIds();
   renderBulkBar();
+  syncFilmstripVisibility();
   pruneThumbCache();
-  dom.cropCountEl.textContent = String(state.crops.length);
+  dom.cropCountEl.textContent = `${state.crops.length}/${MAX_SLICES}`;
 
   if (state.crops.length === 0) {
     dom.sequentialBar.classList.add('hidden');
-    dom.cropListEl.innerHTML =
-      '<p class="empty-crops">No slices yet. Drag on the image to crop, pick Slice 2x/3x/4x or AI Smart Slice, or send the full image.</p>';
+    dom.cropListEl.innerHTML = '';
     return;
   }
 
@@ -178,6 +236,17 @@ export function renderSidebar() {
   state.crops.forEach((crop, idx) => {
     const card = document.createElement('div');
     card.className = 'crop-card' + (idx === state.activeCropIndex ? ' active' : '');
+
+    const thumbWrap = document.createElement('div');
+    thumbWrap.className = 'crop-thumb-wrap';
+
+    const thumb = document.createElement('img');
+    thumb.className = 'crop-thumb';
+    thumb.alt = `Slice #${idx + 1}`;
+    thumb.src = getThumbnailDataUrl(crop);
+
+    const overlayTop = document.createElement('div');
+    overlayTop.className = 'crop-overlay-top';
 
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
@@ -194,26 +263,20 @@ export function renderSidebar() {
       renderBulkBar();
     });
 
-    const thumb = document.createElement('img');
-    thumb.className = 'crop-thumb';
-    thumb.alt = `Slice #${idx + 1}`;
-    thumb.src = getThumbnailDataUrl(crop);
+    const badge = document.createElement('span');
+    badge.className = 'crop-badge';
+    badge.textContent = `#${idx + 1}`;
 
-    const meta = document.createElement('div');
-    meta.className = 'crop-meta';
+    overlayTop.append(checkbox, badge);
 
-    const titleRow = document.createElement('div');
-    titleRow.className = 'crop-title-row';
+    const sizePill = document.createElement('span');
+    sizePill.className = 'crop-size-pill';
+    sizePill.textContent = crop.kind === 'image' ? `${crop.w}×${crop.h} · File` : `${crop.w}×${crop.h}`;
+    if (crop.kind === 'image' && crop.name) {
+      card.title = crop.name;
+    }
 
-    const title = document.createElement('span');
-    title.className = 'crop-title';
-    title.textContent = `Slice #${idx + 1}`;
-
-    const size = document.createElement('span');
-    size.className = 'crop-size';
-    size.textContent = `${crop.w} × ${crop.h}`;
-
-    titleRow.append(title, size);
+    thumbWrap.append(thumb, overlayTop, sizePill);
 
     const actions = document.createElement('div');
     actions.className = 'crop-actions';
@@ -238,7 +301,8 @@ export function renderSidebar() {
     const btnDl = document.createElement('button');
     btnDl.type = 'button';
     btnDl.className = 'mini-btn';
-    btnDl.textContent = 'Download';
+    btnDl.textContent = 'Save';
+    btnDl.title = 'Download slice';
     btnDl.addEventListener('click', (e) => {
       e.stopPropagation();
       downloadCrop(idx);
@@ -247,15 +311,16 @@ export function renderSidebar() {
     const btnDel = document.createElement('button');
     btnDel.type = 'button';
     btnDel.className = 'mini-btn danger';
-    btnDel.textContent = 'Delete';
+    btnDel.textContent = '×';
+    btnDel.title = 'Delete slice';
+    btnDel.setAttribute('aria-label', `Delete slice #${idx + 1}`);
     btnDel.addEventListener('click', (e) => {
       e.stopPropagation();
       removeCrop(idx);
     });
 
     actions.append(btnCopy, btnDl, btnDel);
-    meta.append(titleRow, actions);
-    card.append(checkbox, thumb, meta);
+    card.append(thumbWrap, actions);
 
     card.addEventListener('click', () => {
       state.activeCropIndex = idx;
@@ -265,4 +330,61 @@ export function renderSidebar() {
 
     dom.cropListEl.appendChild(card);
   });
+
+  const isAtLimit = state.crops.length >= MAX_SLICES;
+  const addCard = document.createElement('button');
+  addCard.type = 'button';
+  addCard.disabled = isAtLimit;
+  addCard.className = 'filmstrip-add-card' + (state.forceCreateCrop ? ' active' : '');
+  addCard.title = isAtLimit
+    ? `Maximum ${MAX_SLICES} slices reached. Delete a slice to add more.`
+    : 'Click to draw a new crop slice (or hold Alt + drag). Drop local images here to add them.';
+  const addLabel = document.createElement('span');
+  addLabel.textContent = isAtLimit
+    ? `Max ${MAX_SLICES} Slices`
+    : state.forceCreateCrop
+    ? 'Drawing Slice...'
+    : '+ Add Slice';
+  const addSub = document.createElement('span');
+  addSub.className = 'filmstrip-add-sub';
+  addSub.textContent = isAtLimit ? 'Delete a slice to add more' : 'Click to crop · Drop image';
+  addCard.append(addLabel, addSub);
+
+  addCard.addEventListener('click', () => {
+    if (state.crops.length >= MAX_SLICES) {
+      showToast(`Maximum ${MAX_SLICES} slices reached. Delete a slice to add more.`);
+      return;
+    }
+    state.forceCreateCrop = !state.forceCreateCrop;
+    if (state.forceCreateCrop) {
+      state.activeTool = 'crop';
+      document.querySelectorAll('[data-tool]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tool === 'crop');
+      });
+      dom.editorCanvas.style.cursor = 'crosshair';
+      showToast('Drag anywhere on the image to draw a new slice (Esc to cancel)');
+    }
+    renderSidebar();
+  });
+
+  addCard.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    addCard.classList.add('drag-over');
+  });
+
+  addCard.addEventListener('dragleave', (e) => {
+    e.stopPropagation();
+    addCard.classList.remove('drag-over');
+  });
+
+  addCard.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    addCard.classList.remove('drag-over');
+    dom.filmstrip?.classList.remove('drag-over');
+    await addExternalImageFiles(e.dataTransfer?.files, { render, renderSidebar });
+  });
+
+  dom.cropListEl.appendChild(addCard);
 }

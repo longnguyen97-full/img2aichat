@@ -4,10 +4,15 @@ export const MIN_CREATE_SIZE = 12;
 export const MIN_CROP_SIZE = 20;
 export const HANDLE_RADIUS = 7;
 export const AI_OPTIMAL_SLICE_HEIGHT = 1800;
+export const MAX_SLICES = 10;
 const MAX_HISTORY = 40;
 
 export const dom = {
+  workspace: document.getElementById('workspace'),
   canvasStage: document.getElementById('canvas-stage'),
+  filmstrip: document.getElementById('filmstrip'),
+  btnToggleFilmstrip: document.getElementById('btn-toggle-filmstrip'),
+  btnToggleSidebar: document.getElementById('btn-toggle-sidebar'),
   canvasWrapper: document.getElementById('canvas-wrapper'),
   emptyState: document.getElementById('empty-state'),
   fileFallback: document.getElementById('file-fallback'),
@@ -22,6 +27,7 @@ export const dom = {
   btnZoomWidth: document.getElementById('btn-zoom-width'),
   btnZoom100: document.getElementById('btn-zoom-100'),
   cropCountEl: document.getElementById('crop-count'),
+  btnClearSlices: document.getElementById('btn-clear-slices'),
   cropListEl: document.getElementById('crop-list'),
   bulkBar: document.getElementById('bulk-bar'),
   selectAllCrops: document.getElementById('select-all-crops'),
@@ -36,10 +42,14 @@ export const dom = {
   btnNextSlice: document.getElementById('btn-next-slice'),
   presetChipsEl: document.getElementById('preset-chips'),
   promptInput: document.getElementById('prompt-input'),
+  pageContextRow: document.getElementById('page-context-row'),
+  includePageContextCheck: document.getElementById('include-page-context'),
+  pageContextPreview: document.getElementById('page-context-preview'),
   btnSavePrompt: document.getElementById('btn-save-prompt'),
   btnCopyPrompt: document.getElementById('btn-copy-prompt'),
   btnClearPrompt: document.getElementById('btn-clear-prompt'),
   sendGridEl: document.getElementById('send-grid'),
+  sendScopeBadge: document.getElementById('send-scope-badge'),
   formatSelect: document.getElementById('export-format'),
   maxWidthSelect: document.getElementById('export-max-width'),
   alwaysNewTabCheck: document.getElementById('always-new-tab'),
@@ -61,10 +71,18 @@ export const state = {
   nextAnnotationId: 1,
   annotationsVersion: 0,
   activeTool: 'crop',
+  forceCreateCrop: false,
+  filmstripMinimized: false,
+  sidebarCollapsed: false,
+  sourceContext: {
+    title: '',
+    url: '',
+  },
   settings: {
     format: 'png',
     maxWidth: 0,
     alwaysNewTab: false,
+    includePageContext: false,
   },
 };
 
@@ -117,6 +135,7 @@ function restoreSnapshot(snap) {
   state.crops = snap.crops.map((c) => ({ ...c }));
   state.annotations = snap.annotations.map((a) => ({ ...a }));
   state.activeCropIndex = snap.activeCropIndex;
+  state.forceCreateCrop = false;
   state.annotationsVersion += 1;
 }
 

@@ -1,6 +1,6 @@
-import { AI_TARGETS_BY_ID } from '../shared/ai-targets.js';
 import {
   AI_OPTIMAL_SLICE_HEIGHT,
+  MAX_SLICES,
   MIN_CROP_SIZE,
   canRedo,
   canUndo,
@@ -15,8 +15,6 @@ import {
 } from './state.js';
 import {
   canvasToBlob,
-  exportCanvasToDataUrl,
-  getExportCanvas,
   invalidateCompositeCache,
   render,
   updateCanvasDisplaySize,
@@ -29,10 +27,17 @@ import {
   removeCrop,
   renderSidebar,
   stitchCropsCanvas,
+  syncFilmstripVisibility,
   updateActiveSliceUI,
 } from './sidebar.js';
 import { loadCaptureIntoCanvas, loadImageFileIntoCanvas } from './stitcher.js';
-import { initPromptsAndSettings, renderSendButtons } from './prompts-and-settings.js';
+import { addExternalImageFiles } from './external-images.js';
+import {
+  initPromptsAndSettings,
+  renderSendButtons,
+  sendToAI,
+  updatePageContextUI,
+} from './prompts-and-settings.js';
 
 function setZoomMode(mode) {
   state.zoomMode = mode;
@@ -54,27 +59,38 @@ function applyDefaultZoomForImage() {
 
 function setActiveTool(tool) {
   state.activeTool = tool;
+  if (tool !== 'crop' && state.forceCreateCrop) {
+    state.forceCreateCrop = false;
+    renderSidebar();
+  }
   document.querySelectorAll('[data-tool]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tool === tool);
   });
-  dom.editorCanvas.style.cursor = 'crosshair';
+  if (tool === 'text') {
+    dom.editorCanvas.style.cursor = 'text';
+  } else if (tool === 'callout') {
+    dom.editorCanvas.style.cursor = 'pointer';
+  } else {
+    dom.editorCanvas.style.cursor = 'crosshair';
+  }
 }
 
 function applyAutoSlice(count) {
   if (!sourceCanvas.width || !sourceCanvas.height) return;
+  const safeCount = Math.max(1, Math.min(MAX_SLICES, Math.floor(count)));
   const overlapPct = Math.max(0, Math.min(20, Number(dom.overlapInput.value) || 0));
   const totalW = sourceCanvas.width;
   const totalH = sourceCanvas.height;
-  const baseH = totalH / count;
+  const baseH = totalH / safeCount;
   const overlapPx = Math.round(baseH * (overlapPct / 100));
 
   pushHistory();
   const newCrops = [];
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < safeCount; i++) {
     const startY = Math.max(0, Math.round(i * baseH - (i > 0 ? overlapPx : 0)));
     const endY = Math.min(
       totalH,
-      Math.round((i + 1) * baseH + (i < count - 1 ? overlapPx : 0))
+      Math.round((i + 1) * baseH + (i < safeCount - 1 ? overlapPx : 0))
     );
     newCrops.push({
       id: state.nextCropId++,
@@ -88,9 +104,10 @@ function applyAutoSlice(count) {
   state.selectedCropIds.clear();
   state.crops = newCrops;
   state.activeCropIndex = 0;
+  state.filmstripMinimized = false;
   render();
   renderSidebar();
-  showToast(`Sliced into ${count} pieces (${overlapPct}% overlap)`);
+  showToast(`Sliced into ${safeCount} pieces (${overlapPct}% overlap)`);
 }
 
 async function copyActiveAndAdvance() {
@@ -120,52 +137,6 @@ function stepActiveSlice(delta) {
   updateActiveSliceUI();
 }
 
-async function sendToAI(target) {
-  if (!sourceCanvas.width) {
-    showToast('No image to send.');
-    return;
-  }
-
-  const maxW = state.settings.maxWidth || 0;
-  const format = state.settings.format || 'png';
-  const selected = getSelectedCrops();
-
-  const exportTargets =
-    selected.length > 0
-      ? selected.map((c) => getExportCanvas(c, maxW))
-      : state.crops.length > 0
-      ? state.crops.map((c) => getExportCanvas(c, maxW))
-      : [getExportCanvas(null, maxW)];
-
-  const images = exportTargets.map((c) => exportCanvasToDataUrl(c, format));
-  const prompt = dom.promptInput.value.trim();
-
-  try {
-    const firstBlob = await canvasToBlob(exportTargets[0], 'image/png');
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': firstBlob })]);
-  } catch {
-    // Non-fatal fallback
-  }
-
-  try {
-    const res = await chrome.runtime.sendMessage({
-      type: 'SEND_TO_AI',
-      target,
-      images,
-      prompt,
-      alwaysNewTab: state.settings.alwaysNewTab,
-    });
-    if (res?.ok) {
-      const label = AI_TARGETS_BY_ID[target]?.displayLabel || target;
-      showToast(`Opening ${label} and attaching ${images.length} image(s)...`);
-    } else {
-      showToast(res?.error || 'Failed to send to AI.');
-    }
-  } catch (err) {
-    showToast('Error sending to AI: ' + (err?.message || 'Unknown error'));
-  }
-}
-
 function handleUndo() {
   if (!undo()) return;
   invalidateCompositeCache();
@@ -180,6 +151,31 @@ function handleRedo() {
   render();
   renderSidebar();
   showToast('Redid action');
+}
+
+function deleteSelectedCrops() {
+  const count = state.selectedCropIds.size;
+  if (count === 0) return;
+  pushHistory();
+  state.crops = state.crops.filter((c) => !state.selectedCropIds.has(c.id));
+  state.selectedCropIds.clear();
+  if (state.crops.length === 0) {
+    state.activeCropIndex = -1;
+  } else if (state.activeCropIndex >= state.crops.length) {
+    state.activeCropIndex = state.crops.length - 1;
+  }
+  render();
+  renderSidebar();
+  showToast(`Deleted ${count} slice(s)`);
+}
+
+function confirmReplaceCanvasIfDirty() {
+  if (sourceCanvas.width > 0 && (state.crops.length > 0 || state.annotations.length > 0)) {
+    return window.confirm(
+      'Replace the current canvas image? Existing slices and annotations will be cleared. (Tip: Drop images onto the bottom Slices bar to add them instead.)'
+    );
+  }
+  return true;
 }
 
 function initEventBindings() {
@@ -207,9 +203,22 @@ function initEventBindings() {
     state.annotations = [];
     state.annotationsVersion += 1;
     state.activeCropIndex = -1;
+    state.forceCreateCrop = false;
     invalidateCompositeCache();
     render();
     renderSidebar();
+  });
+
+  dom.btnClearSlices?.addEventListener('click', () => {
+    if (state.crops.length === 0) return;
+    pushHistory();
+    state.selectedCropIds.clear();
+    state.crops = [];
+    state.activeCropIndex = -1;
+    state.forceCreateCrop = false;
+    render();
+    renderSidebar();
+    showToast('Cleared all slices');
   });
 
   dom.selectAllCrops.addEventListener('change', () => {
@@ -249,33 +258,50 @@ function initEventBindings() {
     }
   });
 
-  dom.btnBulkDelete.addEventListener('click', () => {
-    const count = state.selectedCropIds.size;
-    if (count === 0) return;
-    pushHistory();
-    state.crops = state.crops.filter((c) => !state.selectedCropIds.has(c.id));
-    state.selectedCropIds.clear();
-    if (state.crops.length === 0) {
-      state.activeCropIndex = -1;
-    } else if (state.activeCropIndex >= state.crops.length) {
-      state.activeCropIndex = state.crops.length - 1;
-    }
-    render();
-    renderSidebar();
-    showToast(`Deleted ${count} slice(s)`);
-  });
+  dom.btnBulkDelete.addEventListener('click', deleteSelectedCrops);
 
   dom.btnSmartSlice.addEventListener('click', () => {
     if (!sourceCanvas.width || !sourceCanvas.height) return;
-    const count = Math.max(1, Math.ceil(sourceCanvas.height / AI_OPTIMAL_SLICE_HEIGHT));
+    const rawCount = Math.max(1, Math.ceil(sourceCanvas.height / AI_OPTIMAL_SLICE_HEIGHT));
+    const count = Math.min(MAX_SLICES, rawCount);
     applyAutoSlice(count);
     const avgH = Math.round(sourceCanvas.height / count);
-    showToast(`AI Smart Slice: ${count} pieces (~${avgH}px each)`);
+    showToast(
+      `AI Smart Slice: ${count} pieces (~${avgH}px each)${
+        rawCount > MAX_SLICES ? ` (max ${MAX_SLICES} slices)` : ''
+      }`
+    );
   });
 
   dom.btnZoomFit.addEventListener('click', () => setZoomMode('fit'));
   dom.btnZoomWidth.addEventListener('click', () => setZoomMode('width'));
   dom.btnZoom100.addEventListener('click', () => setZoomMode('100'));
+
+  dom.btnToggleSidebar?.addEventListener('click', () => {
+    state.sidebarCollapsed = !state.sidebarCollapsed;
+    dom.workspace?.classList.toggle('sidebar-collapsed', state.sidebarCollapsed);
+    dom.btnToggleSidebar.classList.toggle('active', !state.sidebarCollapsed);
+    dom.btnToggleSidebar.setAttribute('aria-pressed', String(!state.sidebarCollapsed));
+  });
+
+  dom.btnToggleFilmstrip?.addEventListener('click', () => {
+    state.filmstripMinimized = !state.filmstripMinimized;
+    syncFilmstripVisibility();
+  });
+
+  if (typeof ResizeObserver === 'function' && dom.canvasStage) {
+    let stageResizeRaf = null;
+    const stageObserver = new ResizeObserver(() => {
+      if ((state.zoomMode !== 'fit' && state.zoomMode !== 'width') || !sourceCanvas.width) return;
+      if (stageResizeRaf !== null) cancelAnimationFrame(stageResizeRaf);
+      stageResizeRaf = requestAnimationFrame(() => {
+        stageResizeRaf = null;
+        updateCanvasDisplaySize();
+        render();
+      });
+    });
+    stageObserver.observe(dom.canvasStage);
+  }
 
   dom.btnPrevSlice.addEventListener('click', () => stepActiveSlice(-1));
   dom.btnNextSlice.addEventListener('click', () => stepActiveSlice(1));
@@ -287,6 +313,7 @@ function initEventBindings() {
     await loadImageFileIntoCanvas(file, {
       applyDefaultZoom: applyDefaultZoomForImage,
       renderSidebar,
+      onSourceContextChange: updatePageContextUI,
     });
   });
 
@@ -306,12 +333,34 @@ function initEventBindings() {
       f.type.startsWith('image/')
     );
     if (!file) return;
+    if (!confirmReplaceCanvasIfDirty()) return;
     await loadImageFileIntoCanvas(file, {
       applyDefaultZoom: applyDefaultZoomForImage,
       renderSidebar,
+      onSourceContextChange: updatePageContextUI,
     });
     showToast('Loaded dropped image');
   });
+
+  if (dom.filmstrip) {
+    dom.filmstrip.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dom.filmstrip.classList.add('drag-over');
+    });
+    dom.filmstrip.addEventListener('dragleave', (e) => {
+      e.stopPropagation();
+      if (!dom.filmstrip.contains(e.relatedTarget)) {
+        dom.filmstrip.classList.remove('drag-over');
+      }
+    });
+    dom.filmstrip.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dom.filmstrip.classList.remove('drag-over');
+      await addExternalImageFiles(e.dataTransfer?.files, { render, renderSidebar });
+    });
+  }
 
   window.addEventListener('paste', async (e) => {
     const tag = document.activeElement?.tagName;
@@ -322,9 +371,11 @@ function initEventBindings() {
     const file = imgItem.getAsFile();
     if (!file) return;
     e.preventDefault();
+    if (!confirmReplaceCanvasIfDirty()) return;
     await loadImageFileIntoCanvas(file, {
       applyDefaultZoom: applyDefaultZoomForImage,
       renderSidebar,
+      onSourceContextChange: updatePageContextUI,
     });
     showToast('Pasted image from Clipboard');
   });
@@ -354,10 +405,17 @@ function initEventBindings() {
       return;
     }
 
-    if ((e.key === 'Delete' || e.key === 'Backspace') && state.activeCropIndex >= 0) {
-      e.preventDefault();
-      removeCrop(state.activeCropIndex);
-      return;
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (state.selectedCropIds.size > 0) {
+        e.preventDefault();
+        deleteSelectedCrops();
+        return;
+      }
+      if (state.activeCropIndex >= 0) {
+        e.preventDefault();
+        removeCrop(state.activeCropIndex);
+        return;
+      }
     }
 
     if (e.key === '[') {
@@ -385,12 +443,7 @@ function initEventBindings() {
         state.activeCropIndex = idx;
         render();
         updateActiveSliceUI();
-        try {
-          await copyCropToClipboard(idx);
-          showToast(`Selected & copied Slice #${idx + 1}`);
-        } catch (err) {
-          showToast('Failed to copy image: ' + err.message);
-        }
+        showToast(`Selected Slice #${idx + 1}`);
       }
     }
   });
@@ -404,7 +457,11 @@ async function boot() {
   });
   renderSendButtons(sendToAI);
   await initPromptsAndSettings();
-  await loadCaptureIntoCanvas({ applyDefaultZoom: applyDefaultZoomForImage });
+  await loadCaptureIntoCanvas({
+    applyDefaultZoom: applyDefaultZoomForImage,
+    onSourceContextChange: updatePageContextUI,
+  });
+  updatePageContextUI();
   renderSidebar();
 }
 

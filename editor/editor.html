@@ -16,7 +16,14 @@
       <span id="image-info" class="meta-badge">Loading image...</span>
     </div>
 
-    <div class="toolbar-group" role="toolbar" aria-label="Image slicing tools">
+    <div class="toolbar-group" role="toolbar" aria-label="Image slicing and annotation tools">
+      <div class="tool-mode-group" role="group" aria-label="Tool mode">
+        <button type="button" class="tool-btn active" data-tool="crop" title="Draw or adjust crop slices">Crop</button>
+        <button type="button" class="tool-btn" data-tool="blur" title="Blur sensitive info">Blur</button>
+        <button type="button" class="tool-btn" data-tool="rect" title="Draw red highlight box">Box</button>
+        <button type="button" class="tool-btn" data-tool="arrow" title="Draw red arrow">Arrow</button>
+      </div>
+      <span class="toolbar-sep" aria-hidden="true"></span>
       <button type="button" class="tool-btn" data-slice="2">Slice 2x</button>
       <button type="button" class="tool-btn" data-slice="3">Slice 3x</button>
       <button type="button" class="tool-btn" data-slice="4">Slice 4x</button>
@@ -26,6 +33,9 @@
         <input id="overlap-input" type="number" min="0" max="20" value="6" />
         <span>%</span>
       </label>
+      <span class="toolbar-sep" aria-hidden="true"></span>
+      <button id="btn-undo" type="button" class="tool-btn" title="Undo (Ctrl+Z)" disabled>Undo</button>
+      <button id="btn-redo" type="button" class="tool-btn" title="Redo (Ctrl+Y)" disabled>Redo</button>
       <button id="btn-clear-crops" type="button" class="tool-btn danger">Clear All</button>
     </div>
 
@@ -91,37 +101,47 @@
         <div class="panel-header">
           <h2>Prompt Presets (Optional)</h2>
           <div class="prompt-mini-actions">
-            <button id="btn-copy-prompt" type="button" class="mini-btn">Copy Prompt</button>
+            <button id="btn-save-prompt" type="button" class="mini-btn" title="Save current prompt as a preset">+ Save</button>
+            <button id="btn-copy-prompt" type="button" class="mini-btn">Copy</button>
             <button id="btn-clear-prompt" type="button" class="mini-btn">Clear</button>
           </div>
         </div>
-        <div id="preset-chips" class="preset-chips">
-          <button type="button" class="chip" data-prompt="Explain this chart">Explain this chart</button>
-          <button type="button" class="chip" data-prompt="Convert this table to Markdown">Convert this table to Markdown</button>
-          <button type="button" class="chip" data-prompt="Summarize the key points">Summarize the key points</button>
-          <button type="button" class="chip" data-prompt="Explain &amp; debug this code">Explain &amp; debug this code</button>
-          <button type="button" class="chip" data-prompt="Extract all text accurately">Extract all text accurately</button>
-        </div>
+        <div id="preset-chips" class="preset-chips"></div>
         <textarea id="prompt-input" rows="3" placeholder="Type or select a prompt to attach when sending to AI..."></textarea>
       </section>
 
       <section class="send-panel">
         <span class="send-title">Send to AI Chat</span>
-        <div class="send-grid">
-          <button type="button" class="send-btn gemini" data-ai-target="gemini">Gemini</button>
-          <button type="button" class="send-btn chatgpt" data-ai-target="chatgpt">ChatGPT</button>
-          <button type="button" class="send-btn claude" data-ai-target="claude">Claude</button>
-          <button type="button" class="send-btn aistudio" data-ai-target="aistudio">AI Studio</button>
-          <button type="button" class="send-btn perplexity" data-ai-target="perplexity">Perplexity</button>
-          <button type="button" class="send-btn grok" data-ai-target="grok">Grok</button>
+        <div class="send-options">
+          <label class="send-opt" title="Image format when sending or downloading">
+            <span>Format</span>
+            <select id="export-format">
+              <option value="png">PNG</option>
+              <option value="webp">WebP</option>
+              <option value="jpeg">JPEG</option>
+            </select>
+          </label>
+          <label class="send-opt" title="Limit max width before sending to AI">
+            <span>Max W</span>
+            <select id="export-max-width">
+              <option value="0">Original</option>
+              <option value="2048">2048px</option>
+              <option value="1600">1600px</option>
+            </select>
+          </label>
+          <label class="send-opt-check" title="Always open a new AI chat tab instead of reusing an existing one">
+            <input id="always-new-tab" type="checkbox" />
+            <span>New tab</span>
+          </label>
         </div>
-        <p class="send-note">Note: Make sure you are signed in to the AI chat site in Chrome for auto-attach to work.</p>
+        <div id="send-grid" class="send-grid"></div>
+        <p class="send-note">Tip: Paste (Ctrl+V) or drop any image onto the canvas anytime. Make sure you are signed in to the AI site.</p>
       </section>
     </aside>
   </main>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="editor.js"></script>
+  <script type="module" src="editor.js"></script>
 </body>
 </html>

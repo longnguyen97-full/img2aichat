@@ -1,0 +1,146 @@
+import { AI_TARGETS } from '../shared/ai-targets.js';
+import { dom, showToast, state } from './state.js';
+
+const CUSTOM_PROMPTS_KEY = 'img2aichat_custom_prompts';
+const SETTINGS_KEY = 'img2aichat_settings';
+
+const DEFAULT_PROMPTS = [
+  'Explain this chart',
+  'Convert this table to Markdown',
+  'Summarize the key points',
+  'Explain & debug this code',
+  'Extract all text accurately',
+];
+
+let customPrompts = [];
+
+function renderPromptChips() {
+  dom.presetChipsEl.innerHTML = '';
+
+  const createChip = (text, isCustom) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip' + (isCustom ? ' custom' : '');
+    chip.title = text;
+
+    const label = document.createElement('span');
+    label.textContent = text;
+    chip.appendChild(label);
+
+    chip.addEventListener('click', () => {
+      dom.promptInput.value = text;
+      dom.promptInput.focus();
+    });
+
+    if (isCustom) {
+      const del = document.createElement('span');
+      del.className = 'chip-remove';
+      del.textContent = 'x';
+      del.title = 'Remove preset';
+      del.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        customPrompts = customPrompts.filter((p) => p !== text);
+        await chrome.storage.sync.set({ [CUSTOM_PROMPTS_KEY]: customPrompts });
+        renderPromptChips();
+      });
+      chip.appendChild(del);
+    }
+
+    dom.presetChipsEl.appendChild(chip);
+  };
+
+  DEFAULT_PROMPTS.forEach((p) => createChip(p, false));
+  customPrompts.forEach((p) => createChip(p, true));
+}
+
+export function renderSendButtons(onSend) {
+  dom.sendGridEl.innerHTML = '';
+  for (const target of AI_TARGETS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `send-btn ${target.btnClass}`;
+    btn.dataset.aiTarget = target.id;
+    btn.textContent = target.label;
+    btn.addEventListener('click', () => onSend(target.id));
+    dom.sendGridEl.appendChild(btn);
+  }
+}
+
+async function saveSettings() {
+  try {
+    await chrome.storage.sync.set({ [SETTINGS_KEY]: state.settings });
+  } catch {
+    // Non-fatal
+  }
+}
+
+export async function initPromptsAndSettings() {
+  try {
+    const data = await chrome.storage.sync.get([CUSTOM_PROMPTS_KEY, SETTINGS_KEY]);
+    if (Array.isArray(data?.[CUSTOM_PROMPTS_KEY])) {
+      customPrompts = data[CUSTOM_PROMPTS_KEY].filter(
+        (p) => typeof p === 'string' && p.trim()
+      );
+    }
+    if (data?.[SETTINGS_KEY] && typeof data[SETTINGS_KEY] === 'object') {
+      const s = data[SETTINGS_KEY];
+      if (['png', 'webp', 'jpeg'].includes(s.format)) {
+        state.settings.format = s.format;
+      }
+      if ([0, 2048, 1600].includes(Number(s.maxWidth))) {
+        state.settings.maxWidth = Number(s.maxWidth);
+      }
+      state.settings.alwaysNewTab = Boolean(s.alwaysNewTab);
+    }
+  } catch {
+    // Use defaults
+  }
+
+  dom.formatSelect.value = state.settings.format;
+  dom.maxWidthSelect.value = String(state.settings.maxWidth);
+  dom.alwaysNewTabCheck.checked = state.settings.alwaysNewTab;
+
+  dom.formatSelect.addEventListener('change', () => {
+    state.settings.format = dom.formatSelect.value;
+    saveSettings();
+  });
+
+  dom.maxWidthSelect.addEventListener('change', () => {
+    state.settings.maxWidth = Number(dom.maxWidthSelect.value) || 0;
+    saveSettings();
+  });
+
+  dom.alwaysNewTabCheck.addEventListener('change', () => {
+    state.settings.alwaysNewTab = dom.alwaysNewTabCheck.checked;
+    saveSettings();
+  });
+
+  dom.btnSavePrompt.addEventListener('click', async () => {
+    const text = dom.promptInput.value.trim();
+    if (!text) {
+      showToast('Enter a prompt first to save it as a preset.');
+      return;
+    }
+    if (DEFAULT_PROMPTS.includes(text) || customPrompts.includes(text)) {
+      showToast('This prompt preset already exists.');
+      return;
+    }
+    customPrompts.push(text);
+    await chrome.storage.sync.set({ [CUSTOM_PROMPTS_KEY]: customPrompts });
+    renderPromptChips();
+    showToast('Saved custom prompt preset');
+  });
+
+  dom.btnCopyPrompt.addEventListener('click', async () => {
+    const text = dom.promptInput.value.trim();
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
+    showToast('Prompt copied to Clipboard');
+  });
+
+  dom.btnClearPrompt.addEventListener('click', () => {
+    dom.promptInput.value = '';
+  });
+
+  renderPromptChips();
+}

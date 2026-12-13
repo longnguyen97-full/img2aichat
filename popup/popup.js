@@ -2,6 +2,11 @@ const btnVisible = document.getElementById('btn-visible');
 const btnFullpage = document.getElementById('btn-fullpage');
 const statusBox = document.getElementById('status-box');
 const errorBox = document.getElementById('error-box');
+const extVersionEl = document.getElementById('ext-version');
+
+if (extVersionEl && chrome?.runtime?.getManifest) {
+  extVersionEl.textContent = `v${chrome.runtime.getManifest().version}`;
+}
 
 function setBusy(busy, message = '') {
   btnVisible.disabled = busy;

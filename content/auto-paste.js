@@ -133,18 +133,17 @@
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  async function pastePayload(site, _composer, payload) {
+  async function pastePayload(site, timestamp) {
     const res = await chrome.runtime.sendMessage({
       type: 'ATTACH_IN_MAIN_WORLD',
       site,
       selectors: COMPOSER_SELECTORS[site] || [],
-      images: payload.images,
-      prompt: payload.prompt || '',
+      timestamp,
     });
 
     if (res?.ok) {
-      const imgCount = payload.images.length;
-      const promptNote = payload.prompt ? ' + Prompt' : '';
+      const imgCount = res.imageCount || 1;
+      const promptNote = res.hasPrompt ? ' + Prompt' : '';
       showPageToast(
         `Img2AIChat: Attached ${imgCount} image(s)${promptNote} (press Ctrl+V if the site did not pick it up).`
       );
@@ -166,7 +165,7 @@
         type: 'PEEK_PENDING_PASTE',
         site,
       });
-      if (!peeked?.ok || !peeked.payload) return;
+      if (!peeked?.ok) return;
 
       const composer = await waitForComposer(site);
       if (!composer) {
@@ -179,14 +178,7 @@
 
       await sleep(450);
 
-      const consumed = await chrome.runtime.sendMessage({
-        type: 'CONSUME_PENDING_PASTE',
-        site,
-        timestamp: peeked.payload.timestamp,
-      });
-      if (!consumed?.ok || !consumed.payload) return;
-
-      await pastePayload(site, composer, consumed.payload);
+      await pastePayload(site, peeked.timestamp);
     } catch {
       // Ignore if extension context invalidated or no pending payload
     } finally {

@@ -5,7 +5,6 @@
   "description": "Capture crisp visible or full-page screenshots, crop or slice regions locally, and send them directly to AI chat web apps.",
   "permissions": [
     "activeTab",
-    "tabs",
     "storage",
     "scripting",
     "unlimitedStorage"
@@ -34,7 +33,8 @@
     }
   },
   "background": {
-    "service_worker": "background/service-worker.js"
+    "service_worker": "background/service-worker.js",
+    "type": "module"
   },
   "commands": {
     "capture-visible": {

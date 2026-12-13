@@ -40,7 +40,7 @@ jobs:
           VERSION=$(node -e "console.log(JSON.parse(require('fs').readFileSync('manifest.json','utf8')).version)")
           mkdir -p dist
           ZIP_NAME="img2aichat-v${VERSION}.zip"
-          zip -r "dist/${ZIP_NAME}" manifest.json popup background editor content assets
+          zip -r "dist/${ZIP_NAME}" manifest.json popup background editor content shared assets
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
           echo "zip_path=dist/${ZIP_NAME}" >> "$GITHUB_OUTPUT"

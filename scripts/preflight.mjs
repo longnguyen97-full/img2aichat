@@ -115,14 +115,17 @@ function collectFiles(dirRel, ext) {
 }
 
 function checkJavaScriptSyntax() {
-  const jsFiles = [
+  const classicJsFiles = [
     ...collectFiles('popup', '.js'),
-    ...collectFiles('background', '.js'),
-    ...collectFiles('editor', '.js'),
     ...collectFiles('content', '.js'),
   ];
+  const moduleJsFiles = [
+    ...collectFiles('background', '.js'),
+    ...collectFiles('editor', '.js'),
+    ...collectFiles('shared', '.js'),
+  ];
 
-  for (const rel of jsFiles) {
+  for (const rel of classicJsFiles) {
     try {
       execFileSync(process.execPath, ['--check', path.join(ROOT, rel)], {
         stdio: 'pipe',
@@ -131,7 +134,19 @@ function checkJavaScriptSyntax() {
       fail(`Syntax error in ${rel}: ${err.stderr?.toString() || err.message}`);
     }
   }
-  return jsFiles;
+
+  for (const rel of moduleJsFiles) {
+    try {
+      execFileSync(process.execPath, ['--input-type=module', '--check'], {
+        input: readText(rel),
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+    } catch (err) {
+      fail(`ESM syntax error in ${rel}: ${err.stderr?.toString() || err.message}`);
+    }
+  }
+
+  return [...classicJsFiles, ...moduleJsFiles];
 }
 
 function checkMv3Csp() {
@@ -155,15 +170,16 @@ function checkMv3Csp() {
 }
 
 function checkStorageQuotaSafety(manifest) {
-  const swPath = manifest?.background?.service_worker;
-  if (!swPath || !fs.existsSync(path.join(ROOT, swPath))) return;
+  const hasUnlimited = Array.isArray(manifest?.permissions) && manifest.permissions.includes('unlimitedStorage');
+  if (!hasUnlimited) return;
 
-  const hasUnlimited = Array.isArray(manifest.permissions) && manifest.permissions.includes('unlimitedStorage');
-  const swCode = readText(swPath);
-  if (hasUnlimited && swCode.includes('storage.session')) {
-    fail(
-      `${swPath} uses chrome.storage.session (10 MB cap) while unlimitedStorage is declared; use chrome.storage.local for image payloads`
-    );
+  for (const rel of collectFiles('background', '.js')) {
+    const code = readText(rel);
+    if (code.includes('storage.session')) {
+      fail(
+        `${rel} uses chrome.storage.session (10 MB cap) while unlimitedStorage is declared; use chrome.storage.local for image payloads`
+      );
+    }
   }
 }
 

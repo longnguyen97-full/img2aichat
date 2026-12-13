@@ -71,7 +71,7 @@ New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 Get-ChildItem -Path $DistDir -Filter 'img2aichat-v*.zip' -ErrorAction SilentlyContinue | Remove-Item -Force
 
 $ZipPath = Join-Path $DistDir "img2aichat-v$newVersion.zip"
-Compress-Archive -Path manifest.json, popup, background, editor, content, assets -DestinationPath $ZipPath -CompressionLevel Optimal
+Compress-Archive -Path manifest.json, popup, background, editor, content, shared, assets -DestinationPath $ZipPath -CompressionLevel Optimal
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
